@@ -1,0 +1,87 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { FormatBadge } from "@/components/ArticleCard";
+import MotifDivider from "@/components/MotifDivider";
+import PdfReader from "@/components/readers/PdfReader";
+import ViewTracker from "@/components/ViewTracker";
+import { db } from "@/lib/db";
+import { formatDate } from "@/lib/text";
+
+export const dynamic = "force-dynamic";
+
+type Params = Promise<{ number: string }>;
+
+async function load(numberStr: string) {
+  const number = Number(numberStr);
+  if (!Number.isInteger(number)) return null;
+  return db.issue.findFirst({
+    where: { number, status: "PUBLISHED" },
+    include: {
+      articles: {
+        where: { status: "PUBLISHED" },
+        orderBy: [{ position: "asc" }, { publishedAt: "asc" }],
+        include: { authors: { include: { author: true }, orderBy: { order: "asc" } } },
+      },
+    },
+  });
+}
+
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const issue = await load((await params).number);
+  return issue ? { title: `Sayı ${issue.number}: ${issue.title}`, description: issue.description ?? undefined } : {};
+}
+
+export default async function IssuePage({ params }: { params: Params }) {
+  const issue = await load((await params).number);
+  if (!issue) notFound();
+
+  return (
+    <div className="pt-10">
+      <ViewTracker issueId={issue.id} />
+      <div className="grid gap-10 md:grid-cols-[320px_1fr]">
+        <div className="aspect-[3/4] border border-jet bg-kok">
+          {issue.coverImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={issue.coverImage} alt={`Sayı ${issue.number} kapağı`} className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full items-end p-6 font-text text-9xl leading-none text-ivory">{issue.number}</div>
+          )}
+        </div>
+        <div>
+          <p className="font-ui text-xs font-bold uppercase tracking-[0.2em] text-kok">
+            Sayı {issue.number} · {formatDate(issue.publishedAt)}
+          </p>
+          <h1 className="mt-3 font-text text-6xl leading-none">{issue.title}</h1>
+          {issue.description ? <p className="mt-5 max-w-2xl font-text text-xl text-jet/75">{issue.description}</p> : null}
+
+          <MotifDivider motif="bereket" className="mb-4 mt-10" />
+          <h2 className="font-ui text-sm font-bold uppercase tracking-[0.2em]">İçindekiler</h2>
+          <ol className="mt-4 border-t border-jet">
+            {issue.articles.map((a, i) => (
+              <li key={a.id} className="grid grid-cols-[2.5rem_1fr] gap-3 border-b border-jet py-4">
+                <span className="font-ui text-sm font-bold tabular-nums text-kok">{String(i + 1).padStart(2, "0")}</span>
+                <div>
+                  <Link href={`/yazi/${a.slug}`} className="font-text text-2xl leading-tight hover:text-kok">
+                    {a.title}
+                  </Link>{" "}
+                  <FormatBadge format={a.format} />
+                  <p className="mt-1 font-ui text-xs font-bold uppercase tracking-[0.1em] text-jet/60">
+                    {a.authors.map((x) => x.author.name).join(", ")}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+
+      {issue.pdfUrl ? (
+        <section id="pdf" className="mt-16 scroll-mt-24">
+          <h2 className="mb-4 font-ui text-sm font-bold uppercase tracking-[0.2em]">Sayının tamamı (PDF)</h2>
+          <PdfReader url={issue.pdfUrl} title={`Kök Sayı ${issue.number}`} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
