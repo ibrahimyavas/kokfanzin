@@ -39,5 +39,7 @@ npm run dev                 # http://localhost:3100  —  panel: /admin
 ## Yayın (Vercel)
 
 - Canlı adres: https://kok-fanzin.vercel.app — Vercel projesi `kok-fanzin` ("İbram" takımı), veritabanı Neon (Frankfurt), dosyalar Vercel Blob (`kok-fanzin-dosyalar`).
-- Yeni sürüm yayınlamak için proje klasöründe: `npx vercel deploy --prod`
+- Vercel bu GitHub deposuna bağlı: `main` dalına yapılan her push canlıya otomatik yayınlanır. Başka dallar ve pull request'ler için ayrı önizleme adresi oluşur (yalnızca Vercel takımı açabilir).
+- Önerilen akış: kendi dalında çalış → pull request aç → önizlemede kontrol et → `main`'e birleştir.
+- Veritabanı değişikliği yaparken `npx prisma migrate dev --name <ad>` ile göç dosyası oluşturup onu da commit'le; yayında otomatik uygulanır.
 - Her yayında `npm run vercel-build` çalışır: veritabanı göçleri uygulanır, admin hesabı (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`) yoksa oluşturulur, veritabanı boşsa örnek içerik eklenir.
