@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { deleteArticle } from "@/app/admin/actions";
 import { ArticleForm } from "@/components/admin/Forms";
 import { ConfirmDelete } from "@/components/admin/ConfirmDelete";
-import { articlePublicationState } from "@/lib/article-publication";
+import { articlePublicationState, issueIsPublished } from "@/lib/article-publication";
 import { can, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hasVisibleText, stripHtml } from "@/lib/text";
@@ -36,11 +36,15 @@ export default async function EditArticle({ params, searchParams }: P) {
       authors: { orderBy: { order: "asc" } },
       _count: { select: { views: true } },
       submission: { select: { body: true } },
+      issue: { select: { status: true, publishedAt: true } },
     },
   });
   if (!a) notFound();
   const mine = a.authors.some((x) => x.authorId === me.authorId);
   if (!editor && !mine) redirect("/admin/yazilar?yetki=yok");
+  if (a.isIssuePdf && a.issueId) {
+    redirect(editor ? `/admin/sayilar/${a.issueId}` : "/admin/yazilar");
+  }
   const locked = !editor && a.status === "PUBLISHED";
   const publicationState = articlePublicationState(a);
   const { submission, ...article } = a;
@@ -54,7 +58,7 @@ export default async function EditArticle({ params, searchParams }: P) {
         <h1 className="font-text text-4xl">Yazıyı düzenle</h1>
         <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.12em]">
           <span className="text-jet/60">{a._count.views} okunma</span>
-          {publicationState === "PUBLISHED" ? (
+          {publicationState === "PUBLISHED" && (!a.publishWithIssue || (a.issue && issueIsPublished(a.issue))) ? (
             <Link href={`/yazi/${a.slug}`} target="_blank" className="border border-jet px-3 py-2 hover:bg-jet hover:text-ivory">Sitede gör ↗</Link>
           ) : null}
           {editor || a.status === "DRAFT" ? <ConfirmDelete action={deleteArticle} id={a.id} label="Yazıyı sil" /> : null}
@@ -71,6 +75,7 @@ export default async function EditArticle({ params, searchParams }: P) {
         {...formProps}
         readOnly={locked}
         publicationState={publicationState}
+        issueManaged={a.publishWithIssue}
         originalText={originalText}
         value={{ ...article, authorIds: a.authors.map((x) => x.authorId) }}
       />

@@ -8,7 +8,7 @@ type IssueHero = {
   title: string;
   description: string | null;
   coverImage: string | null;
-  pdfUrl: string | null;
+  articles: { id: string }[];
   publishedAt: Date | null;
   _count: { articles: number };
 };
@@ -87,7 +87,7 @@ export function FeaturedIssueHero({ issue, label }: { issue: IssueHero; label?: 
       text={issue.description}
       image={issue.coverImage}
       primary={{ href: `/sayilar/${issue.number}`, label: `İçindekiler (${issue._count.articles})` }}
-      secondary={issue.pdfUrl ? { href: `/sayilar/${issue.number}#pdf`, label: "Sayıyı PDF oku" } : null}
+      secondary={issue.articles.length ? { href: `/sayilar/${issue.number}#pdf`, label: "Sayıyı PDF oku" } : null}
     />
   );
 }

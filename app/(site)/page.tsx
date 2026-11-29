@@ -6,7 +6,7 @@ import MotifDivider from "@/components/MotifDivider";
 import OrhunSequence from "@/components/OrhunSequence";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
-import { articleCardInclude, publishedArticleWhere, type ArticleCardData } from "@/lib/queries";
+import { articleCardInclude, publishedArticleWhere, publishedIssueWhere, type ArticleCardData } from "@/lib/queries";
 import { activeCountdown, getSettings } from "@/lib/settings";
 import { formatDate } from "@/lib/text";
 
@@ -26,15 +26,19 @@ const toItem = (a: ArticleCardData, badge?: string | null): CarouselItem => ({
 
 export default async function Home() {
   const settings = await getSettings();
-  const published = publishedArticleWhere();
+  const now = new Date();
+  const published = publishedArticleWhere(now);
   const [featured, featuredIssue, latest, popular] = await Promise.all([
     settings.featuredType === "ARTICLE" && settings.featuredArticleId
       ? db.article.findFirst({ where: { id: settings.featuredArticleId, ...published }, include: articleCardInclude })
       : null,
     settings.featuredType === "ISSUE" && settings.featuredIssueId
       ? db.issue.findFirst({
-          where: { id: settings.featuredIssueId, status: "PUBLISHED" },
-          include: { _count: { select: { articles: { where: published } } } },
+          where: { id: settings.featuredIssueId, ...publishedIssueWhere(now) },
+          include: {
+            _count: { select: { articles: { where: { ...published, isIssuePdf: false } } } },
+            articles: { where: { ...published, isIssuePdf: true }, select: { id: true } },
+          },
         })
       : null,
     db.article.findMany({ where: published, orderBy: { publishedAt: "desc" }, take: 10, include: articleCardInclude }),

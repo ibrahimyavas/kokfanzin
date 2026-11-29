@@ -33,6 +33,7 @@ model Issue {
   slug        String    @unique
   description String?
   coverImage  String?
+  /// Older installations used this direct upload. New PDFs are linked Article records.
   pdfUrl      String?
   status      Status    @default(DRAFT)
   publishedAt DateTime?
@@ -66,6 +67,8 @@ model Article {
   imageCaptions  String[]        @default([])
   pdfUrl         String?
   pdfPages       Int?
+  isIssuePdf     Boolean         @default(false)
+  publishWithIssue Boolean       @default(false)
   coverImage     String?
   tags           String[]        @default([])
   status         Status          @default(DRAFT)

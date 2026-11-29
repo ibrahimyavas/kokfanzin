@@ -88,7 +88,6 @@ async function main() {
     data: {
       number: 1, title: "Kök", slug: "sayi-1-kok", status: "PUBLISHED", publishedAt: day(75),
       description: "İlk sayı: köklere, toprağa, söze dair. Yazıtlardan bugüne uzanan bir hat.",
-      pdfUrl: "/seed/ornek-sayi.pdf",
     },
   });
   const issue2 = await db.issue.create({
@@ -96,6 +95,14 @@ async function main() {
       number: 2, title: "Gök", slug: "sayi-2-gok", status: "PUBLISHED", publishedAt: day(12),
       description: "İkinci sayı: üstte mavi gök. Yukarı bakmak, uzağa yazmak.",
       coverImage: "/seed/kilim-1.svg",
+    },
+  });
+  await db.article.create({
+    data: {
+      title: "Kök Sayı 1 — Kök", slug: "kok-sayi-1-kok", format: "PDF", pdfUrl: "/seed/ornek-sayi.pdf",
+      status: "PUBLISHED", publishedAt: issue1.publishedAt, issueId: issue1.id,
+      isIssuePdf: true, publishWithIssue: true, searchText: fold("Kök Sayı 1 Kök Ayşe Bozkurt Deniz Ötüken Bora Kağan"),
+      authors: { create: [ayse.id, deniz.id, bora.id].map((authorId, order) => ({ authorId, order })) },
     },
   });
 

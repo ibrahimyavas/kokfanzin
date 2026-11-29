@@ -16,10 +16,12 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export function SubmitButton({ children = "Kaydet", pendingLabel = "Kaydediliyor…" }: { children?: React.ReactNode; pendingLabel?: string }) {
+export function SubmitButton({
+  children = "Kaydet", pendingLabel = "Kaydediliyor…", name, value, className = btnPrimary,
+}: { children?: React.ReactNode; pendingLabel?: string; name?: string; value?: string; className?: string }) {
   const { pending } = useFormStatus();
   return (
-    <button disabled={pending} className={btnPrimary}>
+    <button type="submit" disabled={pending} name={name} value={value} className={className}>
       {pending ? pendingLabel : children}
     </button>
   );

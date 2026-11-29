@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { btnPrimary } from "@/components/admin/styles";
 import { db } from "@/lib/db";
+import { issueIsPublished } from "@/lib/article-publication";
 import { formatDate } from "@/lib/text";
 import { requireAdmin } from "@/lib/auth";
 
 export default async function AdminIssues() {
   await requireAdmin("issues");
+  const now = new Date();
   const issues = await db.issue.findMany({
     orderBy: { number: "desc" },
-    include: { _count: { select: { articles: true, views: true } } },
+    include: { _count: { select: { articles: { where: { isIssuePdf: false } }, views: true } } },
   });
   return (
     <div>
@@ -29,7 +31,7 @@ export default async function AdminIssues() {
             </div>
             <div className="p-3">
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-kok">
-                Sayı {i.number} · {i.status === "PUBLISHED" ? "Yayında" : "Taslak"}
+                Sayı {i.number} · {issueIsPublished(i, now) ? "Yayında" : i.status === "PUBLISHED" ? "Planlandı" : "Taslak"}
               </p>
               <p className="font-text text-xl">{i.title}</p>
               <p className="mt-1 text-xs text-jet/60">

@@ -11,6 +11,10 @@ export function articlePublicationState(article: { status: string; publishedAt: 
   return article.publishedAt > now ? "SCHEDULED" : "PUBLISHED";
 }
 
+export function issueIsPublished(issue: { status: string; publishedAt: Date | null }, now = new Date()) {
+  return issue.status === "PUBLISHED" && (!issue.publishedAt || issue.publishedAt <= now);
+}
+
 const istanbulClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Istanbul",
   year: "numeric",
