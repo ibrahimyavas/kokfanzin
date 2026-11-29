@@ -2,12 +2,15 @@
 
 @theme {
   --color-jet: #2b2b2b;
+  --color-jet-deep: #232323;
   --color-ivory: #f3efe3;
   --color-ivory-dim: #e7e2d3;
   --color-paper: #f9f6ee;
   --color-kok: #2b7b84;
+  --color-kok-cta: #246c74;
   --color-kok-dark: #1f5c63;
   --color-kok-light: #7fb3b8;
+  --color-kok-error: #f2a399;
 
   --font-text: "Times New Roman", Times, "Liberation Serif", serif;
   --font-ui: Helvetica, "Helvetica Neue", Arial, sans-serif;
@@ -76,4 +79,45 @@
 @media (prefers-reduced-motion: reduce) {
   .slice-in { opacity: 1; animation: none; }
   .slice-kenburns { animation: none; }
+}
+
+/* Footer: koyu zeminde odak halkası, köşeli onay kutusu ve dokunmatik hedefler */
+.kok-footer :is(a, button, input, textarea):focus-visible {
+  outline: 2px solid var(--color-kok-light);
+  outline-offset: 3px;
+}
+
+.kok-footer-check {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgb(243 239 227 / 42%);
+  background: var(--color-jet-deep);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.kok-footer-check:hover {
+  border-color: var(--color-kok-light);
+}
+
+.kok-footer-check:checked {
+  border-color: var(--color-kok);
+  background-color: var(--color-kok);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3.2%208.4L6.4%2011.6L12.8%204.6%22%20stroke%3D%22%23f3efe3%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22square%22%2F%3E%3C%2Fsvg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+}
+
+.kok-footer-check[aria-invalid="true"] {
+  border-color: var(--color-kok-error);
+}
+
+@media (pointer: coarse) {
+  .kok-footer-nav-link {
+    min-height: 44px;
+  }
 }
