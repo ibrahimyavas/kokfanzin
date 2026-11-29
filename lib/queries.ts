@@ -10,8 +10,16 @@ export const articleCardInclude = {
 
 export type ArticleCardData = Prisma.ArticleGetPayload<{ include: typeof articleCardInclude }>;
 
-export function publishedArticleWhere(now = new Date()) {
-  return { status: "PUBLISHED" as const, publishedAt: { lte: now } };
+export function publishedIssueWhere(now = new Date()): Prisma.IssueWhereInput {
+  return { status: "PUBLISHED", OR: [{ publishedAt: null }, { publishedAt: { lte: now } }] };
+}
+
+export function publishedArticleWhere(now = new Date()): Prisma.ArticleWhereInput {
+  return {
+    status: "PUBLISHED",
+    publishedAt: { lte: now },
+    AND: [{ OR: [{ publishWithIssue: false }, { issue: { is: publishedIssueWhere(now) } }] }],
+  };
 }
 
 export type ArchiveFilters = {
@@ -28,7 +36,6 @@ export type ArchiveFilters = {
 export const PAGE_SIZE = 12;
 
 export async function searchArchive(f: ArchiveFilters, now = new Date()) {
-  const where: Prisma.ArticleWhereInput = publishedArticleWhere(now);
   const and: Prisma.ArticleWhereInput[] = [];
 
   if (f.q?.trim()) {
@@ -44,7 +51,7 @@ export async function searchArchive(f: ArchiveFilters, now = new Date()) {
     range.lt = new Date(y, m, 1);
   }
   if (range.gte || range.lt) and.push({ publishedAt: range });
-  if (and.length) where.AND = and;
+  const where: Prisma.ArticleWhereInput = { AND: [publishedArticleWhere(now), ...and] };
 
   const orderBy: Prisma.ArticleOrderByWithRelationInput[] =
     f.sirala === "eski" ? [{ publishedAt: "asc" }]
@@ -68,7 +75,7 @@ export async function archiveFacets(now = new Date()) {
       orderBy: { name: "asc" },
       select: { name: true, slug: true },
     }),
-    db.issue.findMany({ where: { status: "PUBLISHED" }, orderBy: { number: "desc" }, select: { number: true, title: true } }),
+    db.issue.findMany({ where: publishedIssueWhere(now), orderBy: { number: "desc" }, select: { number: true, title: true } }),
     db.article.aggregate({ where: published, _min: { publishedAt: true }, _max: { publishedAt: true } }),
   ]);
   return { authors, issues, minDate: bounds._min.publishedAt, maxDate: bounds._max.publishedAt };

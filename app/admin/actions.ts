@@ -1,13 +1,14 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { articlePublicationState, parseIstanbulDateTime } from "@/lib/article-publication";
+import { articlePublicationState, issueIsPublished, parseIstanbulDateTime } from "@/lib/article-publication";
 import { ACCOUNT_DOMAIN, can, getSession, requireAdmin, type Role } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { refreshSearchText } from "@/lib/queries";
+import { publishedIssueWhere, refreshSearchText } from "@/lib/queries";
 import { cleanHtml } from "@/lib/sanitize";
 import { hasVisibleText, plainTextToHtml, readingMinutes, slugify, stripHtml } from "@/lib/text";
 
@@ -63,15 +64,15 @@ const date = (f: FormData, k: string) => {
   return v ? new Date(v) : null;
 };
 
-async function uniqueSlug(model: "article" | "issue" | "author", base: string, excludeId?: string) {
+async function uniqueSlug(model: "article" | "issue" | "author", base: string, excludeId?: string, client: Prisma.TransactionClient = db) {
   const root = slugify(base);
   for (let i = 0; i < 50; i++) {
     const slug = i ? `${root}-${i + 1}` : root;
     const where = { slug, ...(excludeId ? { NOT: { id: excludeId } } : {}) };
     const hit =
-      model === "article" ? await db.article.findFirst({ where })
-      : model === "issue" ? await db.issue.findFirst({ where })
-      : await db.author.findFirst({ where });
+      model === "article" ? await client.article.findFirst({ where })
+      : model === "issue" ? await client.issue.findFirst({ where })
+      : await client.author.findFirst({ where });
     if (!hit) return slug;
   }
   return `${root}-${Date.now()}`;
@@ -79,6 +80,55 @@ async function uniqueSlug(model: "article" | "issue" | "author", base: string, e
 
 function revalidateSite() {
   revalidatePath("/", "layout");
+}
+
+class PublicationError extends Error {}
+
+async function editorialTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let retry = 0; ; retry++) {
+    try {
+      return await db.$transaction(run, { isolationLevel: "Serializable", timeout: 20_000 });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2034" || retry === 2) throw error;
+    }
+  }
+}
+
+function publicationFailure(error: unknown): FormState {
+  if (error instanceof PublicationError) return { ok: false, message: error.message };
+  if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(error.code)) {
+    return { ok: false, message: "Yayın bilgisi başka bir işlemde değişti. Sayfayı yenileyip tekrar deneyin." };
+  }
+  throw error;
+}
+
+async function syncSubmissionPublication(tx: Prisma.TransactionClient, articleIds: string[], isPublished: boolean) {
+  await tx.submission.updateMany({
+    where: {
+      articleId: { in: articleIds },
+      status: isPublished ? { not: "REJECTED" } : "ACCEPTED",
+    },
+    data: { status: isPublished ? "ACCEPTED" : "READ" },
+  });
+}
+
+const submissionContent = { submission: { select: { status: true, body: true } } } as const;
+
+async function publicationContent(
+  tx: Prisma.TransactionClient,
+  article: Prisma.ArticleGetPayload<{ include: typeof submissionContent }>,
+) {
+  const invalidFormat = (article.format === "PHOTO" && !article.images.length) ||
+    (article.format === "PDF" && !article.pdfUrl);
+  if (!article.title.trim() || invalidFormat || !await tx.articleAuthor.count({ where: { articleId: article.id } })) {
+    throw new PublicationError(`“${article.title}” yazısının başlığını, içeriğini ve yazarlarını kontrol edin.`);
+  }
+  if (article.format !== "TEXT" || hasVisibleText(stripHtml(article.content))) return {};
+  const content = cleanHtml(plainTextToHtml(article.submission?.body ?? ""));
+  if (!hasVisibleText(stripHtml(content))) {
+    throw new PublicationError(`“${article.title}” yazısının metni boş.`);
+  }
+  return { content, readingMinutes: readingMinutes(content) };
 }
 
 /* ---------- Yazılar ---------- */
@@ -99,7 +149,10 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
   const existing = id
     ? await db.article.findUnique({
         where: { id },
-        select: { status: true, publishedAt: true, authors: { select: { authorId: true } } },
+        select: {
+          status: true, publishedAt: true, updatedAt: true, position: true, issueId: true, publishWithIssue: true, isIssuePdf: true,
+          authors: { select: { authorId: true } }, submission: { select: { status: true } },
+        },
       })
     : null;
 
@@ -114,6 +167,7 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     status = "DRAFT";
   }
   if (id && !existing) return { ok: false, message: "Yazı bulunamadı." };
+  if (existing?.isIssuePdf) return { ok: false, message: "Tam sayı PDF’sini Sayılar bölümünden düzenleyin." };
 
   const content = cleanHtml(String(form.get("content") ?? ""));
   const images = form.getAll("images").map(String).filter(Boolean);
@@ -129,7 +183,9 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
 
   const now = new Date();
   let publishedAt = existing?.publishedAt ?? null;
-  if (status === "SCHEDULED") {
+  if (existing?.publishWithIssue) {
+    status = existing.status;
+  } else if (status === "SCHEDULED") {
     publishedAt = parseIstanbulDateTime(str(form, "publishedAt"));
     if (!publishedAt || publishedAt <= now) {
       return { ok: false, message: "İstanbul saatine göre geçerli bir ileri yayın tarihi seçin." };
@@ -138,6 +194,9 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     publishedAt = now;
   }
   const savedStatus: "DRAFT" | "PUBLISHED" = status === "DRAFT" ? "DRAFT" : "PUBLISHED";
+  if (savedStatus === "PUBLISHED" && existing?.submission?.status === "REJECTED") {
+    return { ok: false, message: "Yayımlamadan önce reddedilen gönderiyi yeniden değerlendirin." };
+  }
 
   const data = {
     title,
@@ -152,21 +211,36 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     tags: (str(form, "tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     status: savedStatus,
     publishedAt,
-    position: Number(str(form, "position") ?? 0) || 0,
+    position: existing?.publishWithIssue ? existing.position : Number(str(form, "position") ?? 0) || 0,
     readingMinutes: format === "TEXT" ? readingMinutes(content) : format === "PHOTO" ? Math.max(1, Math.round(images.length / 4)) : 1,
-    issueId: str(form, "issueId"),
+    issueId: existing?.publishWithIssue ? existing.issueId : str(form, "issueId"),
   };
 
-  const article = await db.$transaction(async (tx) => {
-    const saved = id
-      ? await tx.article.update({ where: { id }, data })
-      : await tx.article.create({ data });
-    await tx.articleAuthor.deleteMany({ where: { articleId: saved.id } });
-    await tx.articleAuthor.createMany({ data: authorIds.map((authorId, order) => ({ articleId: saved.id, authorId, order })) });
-    await refreshSearchText(saved.id, tx);
-    return saved;
-  });
+  let article;
+  try {
+    article = await editorialTransaction(async (tx) => {
+      if (id && existing && !await tx.article.findFirst({ where: { id, updatedAt: existing.updatedAt }, select: { id: true } })) {
+        throw new PublicationError("Yazı değişti. Sayfayı yenileyip tekrar deneyin.");
+      }
+      const saved = id
+        ? await tx.article.update({ where: { id }, data })
+        : await tx.article.create({ data });
+      await tx.articleAuthor.deleteMany({ where: { articleId: saved.id } });
+      await tx.articleAuthor.createMany({ data: authorIds.map((authorId, order) => ({ articleId: saved.id, authorId, order })) });
+      if (!existing?.publishWithIssue) await syncSubmissionPublication(tx, [saved.id], savedStatus === "PUBLISHED");
+      if (data.issueId !== (existing?.issueId ?? null)) {
+        const affected = [data.issueId, existing?.issueId].filter((id): id is string => Boolean(id));
+        await tx.issue.updateMany({ where: { id: { in: affected } }, data: { updatedAt: new Date() } });
+      }
+      await refreshSearchText(saved.id, tx);
+      return saved;
+    });
+  } catch (error) {
+    return publicationFailure(error);
+  }
 
+  revalidatePath("/admin/gonderiler");
+  revalidatePath("/admin/sayilar");
   revalidateSite();
   if (!id) redirect(`/admin/yazilar/${article.id}?kaydedildi=1`);
   return { ok: true, message: "Kaydedildi." };
@@ -175,6 +249,8 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
 export async function deleteArticle(form: FormData) {
   const me = await requireAdmin();
   const id = String(form.get("id"));
+  const managedPdf = await db.article.findUnique({ where: { id }, select: { isIssuePdf: true, issueId: true } });
+  if (managedPdf?.isIssuePdf && managedPdf.issueId) redirect(`/admin/sayilar/${managedPdf.issueId}`);
   if (!can(me.role, "allArticles")) {
     const a = await db.article.findUnique({ where: { id }, include: { authors: true } });
     if (!a || a.status !== "DRAFT" || !a.authors.some((x) => x.authorId === me.authorId)) redirect("/admin/yazilar?yetki=yok");
@@ -190,36 +266,175 @@ export async function saveIssue(_prev: FormState, form: FormData): Promise<FormS
   await requireAdmin("issues");
   const id = str(form, "id");
   const title = str(form, "title");
-  const number = Number(str(form, "number"));
-  if (!title || !Number.isInteger(number) || number < 0) return { ok: false, message: "Sayı numarası ve başlık gerekli." };
-  const clash = await db.issue.findFirst({ where: { number, ...(id ? { NOT: { id } } : {}) } });
-  if (clash) return { ok: false, message: `${number} numaralı sayı zaten var.` };
+  const rawNumber = str(form, "number");
+  const number = Number(rawNumber);
+  if (!title || !rawNumber || !Number.isInteger(number) || number < 0 || number > 2147483647) {
+    return { ok: false, message: "Geçerli bir sayı numarası ve başlık girin." };
+  }
+  const intent = str(form, "intent");
+  const publish = intent === "publish";
+  const withdraw = intent === "withdraw";
+  const requestedDate = str(form, "publishedAt");
+  const dateAt = parseIstanbulDateTime(requestedDate);
+  if (requestedDate && !dateAt) return { ok: false, message: "İstanbul saatine göre geçerli bir yayın tarihi seçin." };
+  const pdfUrl = str(form, "pdfUrl");
+  const pdfTitle = str(form, "pdfTitle");
+  const pdfAuthors = [...new Set(form.getAll("pdfAuthorIds").map(String).filter(Boolean))];
+  if (pdfUrl && (!pdfTitle || pdfTitle.length > 300)) return { ok: false, message: "Tam sayı PDF’si için bir başlık girin." };
 
-  const status = str(form, "status") === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
-  let publishedAt = date(form, "publishedAt");
-  if (status === "PUBLISHED" && !publishedAt) publishedAt = new Date();
+  const selected = [...new Set(form.getAll("contents").map(String))];
+  if (selected.some((key) => !/^(article|move|submission):[^:]+$/.test(key))) {
+    return { ok: false, message: "Seçilen yazılar okunamadı. Sayfayı yenileyip tekrar deneyin." };
+  }
 
-  const data = {
-    number,
-    title,
-    slug: await uniqueSlug("issue", `sayi-${number}-${title}`, id ?? undefined),
-    description: str(form, "description"),
-    coverImage: str(form, "coverImage"),
-    pdfUrl: str(form, "pdfUrl"),
-    status: status as "DRAFT" | "PUBLISHED",
-    publishedAt,
-  };
-  const issue = id ? await db.issue.update({ where: { id }, data }) : await db.issue.create({ data });
-  const articles = await db.article.findMany({ where: { issueId: issue.id }, select: { id: true } });
-  await Promise.all(articles.map((a) => refreshSearchText(a.id)));
+  let issue;
+  try {
+    issue = await editorialTransaction(async (tx) => {
+      const now = new Date();
+      const current = id ? await tx.issue.findUnique({ where: { id } }) : null;
+      if (id && (!current || current.updatedAt.toISOString() !== str(form, "version"))) {
+        throw new PublicationError("Sayı değişti. Sayfayı yenileyip tekrar deneyin.");
+      }
+      if (await tx.issue.findFirst({ where: { number, ...(id ? { NOT: { id } } : {}) }, select: { id: true } })) {
+        throw new PublicationError(`${number} numaralı sayı zaten var.`);
+      }
+      const live = current ? issueIsPublished(current, now) : false;
+      const releaseAt = live ? now : dateAt ?? now;
+      const status = withdraw ? "DRAFT" : publish ? "PUBLISHED" : current?.status ?? "DRAFT";
+      const data = {
+        number,
+        title,
+        slug: await uniqueSlug("issue", `sayi-${number}-${title}`, id ?? undefined, tx),
+        description: str(form, "description"),
+        coverImage: str(form, "coverImage"),
+        status,
+        publishedAt: publish ? (live ? current?.publishedAt ?? now : releaseAt)
+          : current?.status === "PUBLISHED" && !withdraw ? current.publishedAt : dateAt,
+      };
+      const saved = id ? await tx.issue.update({ where: { id }, data }) : await tx.issue.create({ data });
+      const linked = await tx.article.findMany({ where: { issueId: saved.id } });
+      const articleIds: string[] = [];
+      const withdrawnIds: string[] = [];
+      for (const key of selected) {
+        const [kind, itemId] = key.split(":");
+        const article = kind === "submission"
+          ? await submissionToArticle(tx, itemId)
+          : await tx.article.findUnique({ where: { id: itemId }, include: submissionContent });
+        if (!article || article.isIssuePdf) {
+          throw new PublicationError("Seçilen yazılardan biri bulunamadı.");
+        }
+        const previousIssueId = article.issueId !== saved.id ? article.issueId : null;
+        if (previousIssueId && (kind !== "move" || articlePublicationState(article, now) !== "DRAFT")) {
+          throw new PublicationError("Seçilen yazılardan biri bulunamadı veya başka bir sayıya bağlı.");
+        }
+        if (articleIds.includes(article.id)) continue;
+        if (article.submission?.status === "REJECTED") {
+          throw new PublicationError(`“${article.title}” reddedilmiş. Sayıdan çıkarın veya gönderiyi yeniden değerlendirin.`);
+        }
+        const alreadyLive = articlePublicationState(article, now) === "PUBLISHED" && (!article.publishWithIssue || live);
+        const stage = !alreadyLive || article.publishWithIssue;
+        const content = publish && !alreadyLive ? await publicationContent(tx, article) : {};
+        await tx.article.update({
+          where: { id: article.id },
+          data: {
+            issueId: saved.id,
+            position: articleIds.length,
+            publishWithIssue: stage,
+            ...content,
+            ...(publish && !alreadyLive ? { status: "PUBLISHED", publishedAt: releaseAt } : {}),
+            ...(withdraw && stage ? { status: "DRAFT", publishedAt: null } : {}),
+          },
+        });
+        if (previousIssueId) {
+          await tx.issue.update({ where: { id: previousIssueId }, data: { updatedAt: now } });
+        }
+        articleIds.push(article.id);
+        if (withdraw && stage) withdrawnIds.push(article.id);
+      }
+
+      for (const removed of linked.filter((a) => !a.isIssuePdf && !articleIds.includes(a.id))) {
+        const wasLive = live && articlePublicationState(removed, now) === "PUBLISHED";
+        const undoRelease = removed.publishWithIssue && !wasLive;
+        await tx.article.update({
+          where: { id: removed.id },
+          data: { issueId: null, publishWithIssue: false, ...(undoRelease ? { status: "DRAFT", publishedAt: null } : {}) },
+        });
+        if (undoRelease) await syncSubmissionPublication(tx, [removed.id], false);
+        await refreshSearchText(removed.id, tx);
+      }
+
+      const oldPdf = linked.find((a) => a.isIssuePdf);
+      if (pdfUrl && pdfTitle) {
+        if (!pdfAuthors.length && oldPdf?.pdfUrl !== pdfUrl) {
+          throw new PublicationError("Tam sayı PDF’si için en az bir yazar seçin.");
+        }
+        if (pdfAuthors.length && await tx.author.count({ where: { id: { in: pdfAuthors } } }) !== pdfAuthors.length) {
+          throw new PublicationError("Seçilen PDF yazarlarından biri bulunamadı.");
+        }
+        const pdfStatus = publish ? "PUBLISHED" : withdraw ? "DRAFT" : oldPdf?.status ?? "DRAFT";
+        const pdfData = {
+          title: pdfTitle,
+          format: "PDF" as const,
+          pdfUrl,
+          coverImage: data.coverImage,
+          issueId: saved.id,
+          isIssuePdf: true,
+          publishWithIssue: true,
+          status: pdfStatus,
+          publishedAt: publish
+            ? (live && oldPdf && articlePublicationState(oldPdf, now) === "PUBLISHED" ? oldPdf.publishedAt : releaseAt)
+            : withdraw ? null : oldPdf?.publishedAt ?? null,
+        };
+        const pdf = oldPdf
+          ? await tx.article.update({ where: { id: oldPdf.id }, data: pdfData })
+          : await tx.article.create({ data: { ...pdfData, slug: await uniqueSlug("article", pdfTitle, undefined, tx) } });
+        await tx.articleAuthor.deleteMany({ where: { articleId: pdf.id } });
+        if (pdfAuthors.length) {
+          await tx.articleAuthor.createMany({ data: pdfAuthors.map((authorId, order) => ({ articleId: pdf.id, authorId, order })) });
+        }
+        await refreshSearchText(pdf.id, tx);
+      } else if (oldPdf) {
+        await tx.article.delete({ where: { id: oldPdf.id } });
+      }
+
+      if (publish) await syncSubmissionPublication(tx, articleIds, true);
+      if (withdrawnIds.length) await syncSubmissionPublication(tx, withdrawnIds, false);
+      for (const articleId of articleIds) await refreshSearchText(articleId, tx);
+      return saved;
+    });
+  } catch (error) {
+    return publicationFailure(error);
+  }
+
+  revalidatePath("/admin/gonderiler");
+  revalidatePath("/admin/yazilar");
+  revalidatePath("/admin/sayilar");
   revalidateSite();
   if (!id) redirect(`/admin/sayilar/${issue.id}`);
-  return { ok: true, message: "Kaydedildi." };
+  return { ok: true, message: publish ? (issueIsPublished(issue) ? "Sayı ve seçilen içerikler yayımlandı." : "Sayı ve seçilen içerikler planlandı.") : "Kaydedildi." };
 }
 
 export async function deleteIssue(form: FormData) {
   await requireAdmin("issues");
-  await db.issue.delete({ where: { id: String(form.get("id")) } });
+  const id = String(form.get("id"));
+  await editorialTransaction(async (tx) => {
+    const issue = await tx.issue.findUnique({ where: { id } });
+    if (!issue) return;
+    const now = new Date();
+    await tx.article.deleteMany({ where: { issueId: id, isIssuePdf: true } });
+    const articles = await tx.article.findMany({ where: { issueId: id } });
+    for (const article of articles) {
+      const undoRelease = article.publishWithIssue &&
+        (!issueIsPublished(issue, now) || articlePublicationState(article, now) !== "PUBLISHED");
+      await tx.article.update({
+        where: { id: article.id },
+        data: { issueId: null, publishWithIssue: false, ...(undoRelease ? { status: "DRAFT", publishedAt: null } : {}) },
+      });
+      if (undoRelease) await syncSubmissionPublication(tx, [article.id], false);
+      await refreshSearchText(article.id, tx);
+    }
+    await tx.issue.delete({ where: { id } });
+  });
   revalidateSite();
   redirect("/admin/sayilar");
 }
@@ -252,34 +467,84 @@ export async function deleteAuthor(form: FormData) {
 export async function setSubmissionStatus(form: FormData) {
   await requireAdmin("submissions");
   const status = String(form.get("status"));
-  if (!["NEW", "READ", "ACCEPTED", "REJECTED"].includes(status)) return;
+  if (status !== "NEW" && status !== "READ" && status !== "REJECTED") return;
   const id = String(form.get("id"));
-  await db.submission.update({ where: { id }, data: { status: status as "NEW" | "READ" | "ACCEPTED" | "REJECTED" } });
-  if (status === "ACCEPTED") await submissionToArticle(id);
+  await db.submission.updateMany({
+    where: { id, OR: [{ article: null }, { article: { is: { status: "DRAFT" } } }] },
+    data: { status },
+  });
   revalidatePath("/admin/gonderiler");
-  revalidatePath("/admin/yazilar");
 }
 
-/**
- * Kabul edilen okur gönderisini taslak yazıya çevirir. Gönderen, hesabı olmayan bir
- * "misafir yazar" profiliyle görünür (aynı adla daha önce gönderdiyse o profil kullanılır).
- * Yazı taslak olarak düşer; editör düzenleyip yayımlar. Aynı gönderi iki kez yazıya dönmez.
- */
-async function submissionToArticle(submissionId: string) {
-  const sub = await db.submission.findUnique({ where: { id: submissionId } });
-  if (!sub || sub.articleId) return;
+export async function acceptSubmission(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin("submissions");
+  const id = str(form, "id");
+  if (!id) return { ok: false, message: "Gönderi bulunamadı." };
+  try {
+    await editorialTransaction(async (tx) => {
+      const article = await submissionToArticle(tx, id);
+      const now = new Date();
+      const chosenIssue = str(form, "issueId");
+      const issueId = article.issueId ?? chosenIssue;
+      if (chosenIssue && article.issueId && chosenIssue !== article.issueId) {
+        throw new PublicationError("Bu yazı başka bir sayıya bağlı. Sayı seçimini Sayılar bölümünden değiştirin.");
+      }
+      if (issueId && !await tx.issue.findFirst({ where: { id: issueId, ...publishedIssueWhere(now) }, select: { id: true } })) {
+        throw new PublicationError("Bu sayı henüz yayında değil. Yazıyı sayı ile birlikte Sayılar bölümünden yayımlayın.");
+      }
+      const content = await publicationContent(tx, article);
+      const addingToIssue = issueId && issueId !== article.issueId;
+      const tail = addingToIssue ? await tx.article.aggregate({
+        where: { issueId, isIssuePdf: false },
+        _max: { position: true },
+      }) : null;
+      await tx.article.update({
+        where: { id: article.id },
+        data: {
+          issueId,
+          status: "PUBLISHED",
+          publishedAt: articlePublicationState(article, now) === "PUBLISHED" ? article.publishedAt : now,
+          ...(tail ? { position: (tail._max.position ?? -1) + 1 } : {}),
+          ...content,
+        },
+      });
+      if (addingToIssue) {
+        await tx.issue.update({ where: { id: issueId }, data: { updatedAt: now } });
+      }
+      await syncSubmissionPublication(tx, [article.id], true);
+      await refreshSearchText(article.id, tx);
+    });
+  } catch (error) {
+    return publicationFailure(error);
+  }
+  revalidatePath("/admin/gonderiler");
+  revalidatePath("/admin/yazilar");
+  revalidatePath("/admin/sayilar");
+  revalidateSite();
+  return { ok: true, message: "Gönderi kabul edildi ve yayımlandı." };
+}
+
+// Used by both publication paths. Linking a submission to its draft and author is atomic.
+async function submissionToArticle(tx: Prisma.TransactionClient, submissionId: string) {
+  const sub = await tx.submission.findUnique({ where: { id: submissionId }, include: { article: { include: submissionContent } } });
+  if (!sub) throw new PublicationError("Gönderi bulunamadı.");
+  if (sub.status === "REJECTED") throw new PublicationError("Reddedilen gönderiyi önce yeniden değerlendirin.");
+  if (sub.article) return sub.article;
 
   const name = sub.name.trim() || "Misafir yazar";
-  const author =
-    (await db.author.findFirst({ where: { guest: true, name: { equals: name, mode: "insensitive" } } })) ??
-    (await db.author.create({ data: { name, slug: await uniqueSlug("author", name), guest: true, bio: "Misafir yazar." } }));
-
   const content = cleanHtml(plainTextToHtml(sub.body));
+  if (!sub.title.trim() || !hasVisibleText(stripHtml(content))) {
+    throw new PublicationError("Gönderinin başlığı veya metni boş.");
+  }
+  const author =
+    (await tx.author.findFirst({ where: { guest: true, name: { equals: name, mode: "insensitive" } } })) ??
+    (await tx.author.create({ data: { name, slug: await uniqueSlug("author", name, undefined, tx), guest: true, bio: "Misafir yazar." } }));
+
   const plain = sub.body.replace(/\s+/g, " ").trim();
-  const article = await db.article.create({
+  return tx.article.create({
     data: {
       title: sub.title,
-      slug: await uniqueSlug("article", sub.title),
+      slug: await uniqueSlug("article", sub.title, undefined, tx),
       excerpt: plain.length > 160 ? `${plain.slice(0, 157).trimEnd()}…` : plain,
       format: "TEXT",
       content,
@@ -287,10 +552,10 @@ async function submissionToArticle(submissionId: string) {
       status: "DRAFT",
       readingMinutes: readingMinutes(content),
       authors: { create: [{ authorId: author.id, order: 0 }] },
+      submission: { connect: { id: sub.id } },
     },
+    include: submissionContent,
   });
-  await db.submission.update({ where: { id: sub.id }, data: { articleId: article.id } });
-  await refreshSearchText(article.id);
 }
 
 export async function deleteSubmission(form: FormData) {
@@ -332,7 +597,7 @@ export async function saveHomeSettings(_prev: FormState, form: FormData): Promis
 
 export async function createCampaign() {
   await requireAdmin("newsletter");
-  const last = await db.issue.findFirst({ where: { status: "PUBLISHED" }, orderBy: { number: "desc" } });
+  const last = await db.issue.findFirst({ where: publishedIssueWhere(), orderBy: { number: "desc" } });
   const { siteUrl } = await import("@/lib/newsletter");
   const c = await db.campaign.create({
     data: last

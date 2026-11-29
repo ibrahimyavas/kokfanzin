@@ -19,11 +19,11 @@ export function AuthorNames({ authors }: { authors: ArticleCardData["authors"] }
   );
 }
 
-export function FormatBadge({ format }: { format: keyof typeof FORMAT_LABEL }) {
+export function FormatBadge({ format, issuePdf = false }: { format: keyof typeof FORMAT_LABEL; issuePdf?: boolean }) {
   if (format === "TEXT") return null;
   return (
     <span className="border border-jet bg-ivory text-jet px-1.5 py-0.5 font-ui text-[10px] font-bold uppercase tracking-[0.12em]">
-      {FORMAT_LABEL[format]}
+      {issuePdf ? "Tam sayı PDF" : FORMAT_LABEL[format]}
     </span>
   );
 }
@@ -38,14 +38,14 @@ export default function ArticleCard({ a, showViews = false, size = "md" }: { a: 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover grayscale transition duration-300 group-hover:grayscale-0" />
             <div className="absolute left-2 top-2">
-              <FormatBadge format={a.format} />
+              <FormatBadge format={a.format} issuePdf={a.isIssuePdf} />
             </div>
           </div>
         ) : (
           <div className="flex aspect-[4/3] items-end border-b border-jet bg-kok p-4 text-ivory">
             <span className="font-text text-6xl leading-none opacity-30">{a.title.slice(0, 1)}</span>
             <div className="ml-auto">
-              <FormatBadge format={a.format} />
+              <FormatBadge format={a.format} issuePdf={a.isIssuePdf} />
             </div>
           </div>
         )}

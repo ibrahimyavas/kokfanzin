@@ -2,17 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
-import { publishedArticleWhere } from "@/lib/queries";
+import { publishedArticleWhere, publishedIssueWhere } from "@/lib/queries";
 import { formatDate } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Sayılar" };
 export const dynamic = "force-dynamic";
 
 export default async function IssuesPage() {
+  const now = new Date();
+  const published = publishedArticleWhere(now);
   const issues = await db.issue.findMany({
-    where: { status: "PUBLISHED" },
+    where: publishedIssueWhere(now),
     orderBy: { number: "desc" },
-    include: { _count: { select: { articles: { where: publishedArticleWhere() } } } },
+    include: {
+      _count: { select: { articles: { where: { ...published, isIssuePdf: false } } } },
+      articles: { where: { ...published, isIssuePdf: true }, select: { id: true } },
+    },
   });
 
   return (
@@ -36,7 +41,7 @@ export default async function IssuesPage() {
               </p>
               <h2 className="mt-1 font-text text-3xl leading-tight group-hover:text-kok">{i.title}</h2>
               <p className="mt-2 font-ui text-xs uppercase tracking-[0.1em] text-jet/60">
-                {i._count.articles} yazı{i.pdfUrl ? " · PDF" : ""}
+                {i._count.articles} yazı{i.articles.length ? " · PDF" : ""}
               </p>
             </div>
           </Link>
