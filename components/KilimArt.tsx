@@ -21,17 +21,15 @@ export default function KilimArt({ seed, className = "" }: { seed: string; class
     isTamga(v.motif) ? (
       tamgaGlyph(tamgaOf(v.motif).d, x, y, size, fill, k)
     ) : (
-      <g key={k} transform={`translate(${x} ${y}) scale(${size / 24})`} fill={fill}>
-        {MOTIF_PATHS[v.motif].map((p, i) => (
-          <path key={i} d={p.d} fillRule={p.evenodd ? "evenodd" : undefined} />
-        ))}
-      </g>
+      // Motif yolu <defs> içinde bir kez tanımlanır, burada yeniden kullanılır
+      <use key={k} href={`#${id}-m`} transform={`translate(${x} ${y}) scale(${size / 24})`} fill={fill} />
     );
   const seal = v.seal ? tamgaOf(v.seal) : null;
 
   return (
     <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" className={`block h-full w-full ${className}`} aria-hidden>
       <defs>
+        {!isTamga(v.motif) ? <path id={`${id}-m`} d={MOTIF_PATHS[v.motif].d} fillRule="evenodd" /> : null}
         {/* Sıra sıra motif: tek sıralarda vurgu rengiyle, yarım hücre kaydırılmış */}
         <pattern id={`${id}-g`} width={cell} height={cell * 2} patternUnits="userSpaceOnUse">
           {motif(off, off, m, fg, "a")}

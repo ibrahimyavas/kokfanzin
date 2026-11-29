@@ -1,30 +1,17 @@
 /**
  * Kapak görseli olmayan yazılar/sayılar için halı-kilim desenli yer tutucu görseller.
  * Seçim yazının kimliğinden türetilir: aynı yazı her yerde ve her seferinde aynı deseni alır,
- * farklı yazılar farklı desenler alır (6 renk düzeni × 6 motif × 3 kompozisyon × 2 ölçek = 216 çeşit).
+ * farklı yazılar farklı desenler alır (6 renk düzeni × 18 kilim motifi + tamgalar × 3 kompozisyon × 2 ölçek).
  */
 
-/** Motiflerin 24×24 ızgaradaki yolları (components/motifs ile aynı çizimler) */
-export const MOTIF_PATHS: Record<string, { d: string; evenodd?: boolean }[]> = {
-  elibelinde: [
-    { d: "M12 1 L15 4 L12 7 L9 4 Z" },
-    { d: "M11 7 H13 V10 H17 V8 H19 V12 H13 V13 L18 18 V22 H16 V19 L12 15 L8 19 V22 H6 V18 L11 13 V12 H5 V8 H7 V10 H11 Z" },
-  ],
-  kocboynuzu: [{ d: "M11 22 V12 H4 V4 H10 V8 H8 V6 H6 V10 H11 V2 H13 V10 H18 V6 H16 V8 H14 V4 H20 V12 H13 V22 Z" }],
-  goz: [
-    { d: "M12 1 L23 12 L12 23 L1 12 Z M12 5 L5 12 L12 19 L19 12 Z", evenodd: true },
-    { d: "M12 9 L15 12 L12 15 L9 12 Z" },
-  ],
-  yildiz: [{ d: "M12 0 L14.5 6 L20.5 3.5 L18 9.5 L24 12 L18 14.5 L20.5 20.5 L14.5 18 L12 24 L9.5 18 L3.5 20.5 L6 14.5 L0 12 L6 9.5 L3.5 3.5 L9.5 6 Z" }],
-  bereket: [
-    { d: "M12 3 L21 12 L12 21 L3 12 Z M12 8 L8 12 L12 16 L16 12 Z", evenodd: true },
-    { d: "M11 0 H13 V3 H11 Z M11 21 H13 V24 H11 Z M0 11 H3 V13 H0 Z M21 11 H24 V13 H21 Z" },
-  ],
-  muska: [
-    { d: "M12 2 L22 22 H2 Z M12 9 L7 19 H17 Z", evenodd: true },
-    { d: "M11 0 H13 V2 H11 Z" },
-  ],
-};
+import KILIM_MOTIFS from "./kilim-motifs.json";
+
+/**
+ * Anadolu kilim motifleri — motif tablosundan (Eli Belinde, Koç Boynuzu, Bereket, Saçbağı, Sandıklı,
+ * Bukağı, Yıldız, İnsan, Tarak, Muska, Göz, Çengel, Pıtrak, Akrep, Hayat Ağacı) potrace ile izlendi.
+ * Her biri 24×24 kutuya ortalanmış tek bir dolgu yolu (evenodd). Ad ve anlamı ile birlikte.
+ */
+export const MOTIF_PATHS: Record<string, { name: string; meaning: string; d: string }> = KILIM_MOTIFS;
 
 /**
  * Oğuz boy tamgaları — 24×24 ızgarada çizgi (stroke) olarak.
