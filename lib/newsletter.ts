@@ -31,7 +31,7 @@ export function renderEmail(c: EmailInput, unsubscribeUrl: string) {
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(c.preheader ?? "")}</span>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#e7e2d3"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#f3efe3;border:1px solid #2b2b2b">
-<tr><td style="background:#2b2b2b;padding:20px 40px"><a href="${base}" style="font-family:Helvetica,Arial,sans-serif;font-size:28px;font-weight:bold;letter-spacing:.04em;color:#2b7b84;text-decoration:none">kök</a></td></tr>
+<tr><td style="background:#2b7b84;padding:0 40px"><a href="${base}" style="display:block;font-family:Helvetica,Arial,sans-serif;font-size:28px;font-weight:bold;color:#e6e5e0;text-decoration:none"><img src="${base}/logo-email.png" width="150" height="100" alt="kök" style="display:block;border:0;color:#e6e5e0"></a></td></tr>
 <tr><td style="padding:36px 40px 8px"><h1 style="margin:0 0 20px;font-family:'Times New Roman',Times,serif;font-size:32px;line-height:1.15;font-weight:normal;color:#2b2b2b">${esc(c.subject)}</h1>${paragraphs}</td></tr>
 ${cta}
 <tr><td style="border-top:1px solid #2b2b2b;padding:18px 40px;font-family:Helvetica,Arial,sans-serif;font-size:11px;line-height:1.6;color:#6b6b6b">
