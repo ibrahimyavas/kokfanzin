@@ -23,7 +23,7 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
     NOT: accepted,
   };
   const where = filter === "ACCEPTED" ? accepted : filter === "BEKLIYOR" ? pending : filter ? { status: filter } : {};
-  const [items, counts, acceptedCount, pendingCount, issues] = await Promise.all([
+  const [items, counts, acceptedCount, pendingCount, issues, allIssues] = await Promise.all([
     db.submission.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -37,7 +37,12 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
     db.submission.count({ where: accepted }),
     db.submission.count({ where: pending }),
     db.issue.findMany({ where: publishedIssueWhere(now), select: { id: true, number: true, title: true }, orderBy: { number: "desc" } }),
+    db.issue.findMany({ select: { id: true, number: true, title: true, status: true, publishedAt: true }, orderBy: { number: "desc" } }),
   ]);
+  // Henüz yayımlanmamış sayılar: gönderi bunlara "sayıyla birlikte yayımlanmak üzere" eklenebilir
+  const upcoming = allIssues
+    .filter((i) => !issueIsPublished(i, now))
+    .map((i) => ({ id: i.id, number: i.number, title: i.title, scheduled: i.status === "PUBLISHED" }));
   const count = (s: S) => s === "ACCEPTED" ? acceptedCount : counts.find((c) => c.status === s)?._count ?? 0;
   const mailConfigured = Boolean(process.env.SUBMISSION_MAIL_TO && process.env.RESEND_API_KEY);
 
@@ -48,7 +53,7 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
         {mailConfigured
           ? `Yeni gönderiler ${process.env.SUBMISSION_MAIL_TO} adresine de iletiliyor.`
           : "Mail adresi henüz ayarlanmadı (SUBMISSION_MAIL_TO). Gönderiler yalnızca burada saklanıyor."}{" "}
-        Gönderiyi hemen yayımlayabilir veya <Link href="/admin/sayilar" className="text-kok underline">Sayılar</Link> bölümünden yeni sayıya ekleyebilirsiniz.
+        Gönderiyi hemen yayımlayabilir ya da hazırlanan bir sayıya dahil edebilirsiniz; dahil edilen gönderiler o sayı yayımlanınca hem sayının içinde hem ayrı yazı olarak çıkar.
       </p>
       <nav className="mb-6 flex flex-wrap gap-1 text-xs font-bold uppercase tracking-[0.12em]">
         <a href="/admin/gonderiler" className={`border border-jet px-3 py-1.5 ${!filter ? "bg-jet text-ivory" : ""}`}>Tümü</a>
@@ -94,7 +99,7 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
                 {live && article ? (
                   <Link href={`/yazi/${article.slug}`} className="mt-4 inline-block text-sm text-kok underline">Sitede gör ↗</Link>
                 ) : s.status !== "REJECTED" && !waitsForIssue ? (
-                  <SubmissionPublishForm id={s.id} issues={issues} issueId={article?.issueId ?? null} />
+                  <SubmissionPublishForm id={s.id} issues={issues} upcoming={upcoming} issueId={article?.issueId ?? null} />
                 ) : waitsForIssue && article?.issueId ? (
                   <Link href={`/admin/sayilar/${article.issueId}`} className="mt-4 inline-block text-sm text-kok underline">Sayıda düzenle →</Link>
                 ) : null}

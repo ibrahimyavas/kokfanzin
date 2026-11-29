@@ -68,6 +68,7 @@ export default async function EditIssue({ params }: { params: Promise<{ id: stri
           {issue ? <ConfirmDelete action={deleteIssue} id={issue.id} label="Sayıyı sil" /> : null}
         </div>
       </div>
+      {issue ? <LinkedSummary items={articles.filter((a) => a.issueId === id)} live={issueIsPublished(issue, now)} now={now} /> : null}
       <IssueForm
         key={issue?.updatedAt.toISOString() ?? "new"}
         value={issue ?? { number: (last?.number ?? 0) + 1 }}
@@ -77,5 +78,60 @@ export default async function EditIssue({ params }: { params: Promise<{ id: stri
         pdf={fullPdf ? { title: fullPdf.title, url: fullPdf.pdfUrl, authorIds: fullPdf.authors.map((a) => a.authorId) } : undefined}
       />
     </div>
+  );
+}
+
+type LinkedItem = {
+  id: string;
+  title: string;
+  status: string;
+  publishedAt: Date | null;
+  publishWithIssue: boolean;
+  authors: { author: { name: string } }[];
+  submission: { status: string } | null;
+};
+
+/**
+ * Bu sayıya bağlanmış yazıların özeti: okur gönderilerinden dahil edilenler ve
+ * yazarların bu sayı için yazdıkları. Sayı yayımlanınca hepsi birlikte çıkar.
+ */
+function LinkedSummary({ items, live, now }: { items: LinkedItem[]; live: boolean; now: Date }) {
+  if (!items.length) {
+    return (
+      <p className="mb-6 max-w-4xl border-l-2 border-jet/30 bg-paper px-4 py-3 text-sm text-jet/70">
+        Bu sayıya henüz yazı bağlanmadı. Gönderiler bölümünden &quot;Sayıya dahil et&quot; ile ya da yazı düzenlerken bu sayıyı seçerek ekleyebilirsiniz.
+      </p>
+    );
+  }
+  const waiting = items.filter((a) => articlePublicationState(a, now) !== "PUBLISHED" || (a.publishWithIssue && !live));
+  const fromReaders = items.filter((a) => a.submission).length;
+  return (
+    <section className="mb-6 max-w-4xl border border-kok bg-kok/5 p-4">
+      <h2 className="text-[11px] font-bold uppercase tracking-[0.15em]">Bu sayıya bağlanan yazılar ({items.length})</h2>
+      <p className="mt-1 text-sm text-jet/70">
+        {fromReaders ? `${fromReaders} okur gönderisi, ` : ""}
+        {items.length - fromReaders} yazar/editör yazısı.{" "}
+        {waiting.length
+          ? `${waiting.length} yazı sayıyla birlikte yayımlanmayı bekliyor; "Sayıyı ve seçili içerikleri yayımla" dediğinizde sayının içinde ve her biri ayrı yazı olarak yayına çıkar.`
+          : "Hepsi yayında."}
+      </p>
+      <ul className="mt-3 grid gap-1 text-sm">
+        {items.map((a) => {
+          const state = articlePublicationState(a, now);
+          const pending = state !== "PUBLISHED" || (a.publishWithIssue && !live);
+          return (
+            <li key={a.id} className="flex flex-wrap items-baseline gap-x-2">
+              <Link href={`/admin/yazilar/${a.id}`} className="font-text text-base underline decoration-kok underline-offset-2">{a.title}</Link>
+              <span className="text-xs text-jet/60">
+                {a.authors.map((x) => x.author.name).join(", ")}
+                {a.submission ? " · okur gönderisi" : ""}
+                {" · "}
+                {pending ? "sayıyla yayımlanacak" : articlePublicationLabels[state].toLocaleLowerCase("tr")}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

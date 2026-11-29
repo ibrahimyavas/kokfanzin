@@ -749,3 +749,54 @@ export async function updateUser(_prev: UserFormState, form: FormData): Promise<
   revalidatePath("/admin/kullanicilar");
   return { ok: true, message: "Güncellendi." };
 }
+
+/**
+ * Okur gönderisini henüz yayımlanmamış (taslak ya da planlanmış) bir sayıya dahil eder.
+ * Gönderi taslak yazıya dönüşür, sayının içindekilerine eklenir ve sayı yayımlanınca
+ * hem sayının parçası hem de ayrı bir yazı olarak birlikte yayına çıkar.
+ */
+export async function includeSubmissionInIssue(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin("submissions");
+  const id = str(form, "id");
+  const issueId = str(form, "issueId");
+  if (!id) return { ok: false, message: "Gönderi bulunamadı." };
+  if (!issueId) return { ok: false, message: "Dahil edilecek sayıyı seçin." };
+  let issueNumber = 0;
+  try {
+    await editorialTransaction(async (tx) => {
+      const now = new Date();
+      const issue = await tx.issue.findUnique({ where: { id: issueId } });
+      if (!issue) throw new PublicationError("Sayı bulunamadı.");
+      if (issueIsPublished(issue, now)) {
+        throw new PublicationError("Bu sayı zaten yayında. Yayındaki sayıya eklemek için \"Kabul et ve yayımla\"yı kullanın.");
+      }
+      const article = await submissionToArticle(tx, id);
+      if (articlePublicationState(article, now) !== "DRAFT") {
+        throw new PublicationError("Bu gönderinin yazısı zaten yayında veya planlanmış.");
+      }
+      if (article.issueId && article.issueId !== issueId) {
+        throw new PublicationError("Bu yazı başka bir sayıya bağlı. Sayılar bölümünden taşıyın.");
+      }
+      if (article.issueId !== issueId) {
+        const tail = await tx.article.aggregate({ where: { issueId, isIssuePdf: false }, _max: { position: true } });
+        await tx.article.update({
+          where: { id: article.id },
+          data: { issueId, publishWithIssue: true, position: (tail._max.position ?? -1) + 1 },
+        });
+      } else if (!article.publishWithIssue) {
+        await tx.article.update({ where: { id: article.id }, data: { publishWithIssue: true } });
+      }
+      // Yeni gönderi okunmuş sayılır; "Kabul" durumu sayı yayımlanınca verilir
+      await tx.submission.updateMany({ where: { id, status: "NEW" }, data: { status: "READ" } });
+      await tx.issue.update({ where: { id: issueId }, data: { updatedAt: now } });
+      await refreshSearchText(article.id, tx);
+      issueNumber = issue.number;
+    });
+  } catch (error) {
+    return publicationFailure(error);
+  }
+  revalidatePath("/admin/gonderiler");
+  revalidatePath("/admin/yazilar");
+  revalidatePath("/admin/sayilar");
+  return { ok: true, message: `Sayı ${issueNumber}'e eklendi. Sayı yayımlanınca bu yazı da yayına çıkar.` };
+}

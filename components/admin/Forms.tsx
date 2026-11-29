@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { acceptSubmission, saveArticle, saveAuthor, saveIssue, type FormState } from "@/app/admin/actions";
+import { acceptSubmission, includeSubmissionInIssue, saveArticle, saveAuthor, saveIssue, type FormState } from "@/app/admin/actions";
 import { articlePublicationLabels, formatIstanbulDateTime, issueIsPublished, type ArticlePublicationState } from "@/lib/article-publication";
 import RichEditor from "./RichEditor";
 import { ImageUpload, ImagesUpload, PdfUpload } from "./Uploaders";
@@ -315,24 +315,48 @@ export function IssueForm({
   );
 }
 
-export function SubmissionPublishForm({ id, issues, issueId }: {
-  id: string; issues: { id: string; number: number; title: string }[]; issueId: string | null;
+export function SubmissionPublishForm({ id, issues, upcoming = [], issueId }: {
+  id: string;
+  issues: { id: string; number: number; title: string }[];
+  /** Henüz yayımlanmamış (taslak/planlanmış) sayılar */
+  upcoming?: { id: string; number: number; title: string; scheduled: boolean }[];
+  issueId: string | null;
 }) {
   const [state, action] = useActionState<FormState, FormData>(acceptSubmission, null);
+  const [includeState, includeAction] = useActionState<FormState, FormData>(includeSubmissionInIssue, null);
   return (
-    <form action={action} className="mt-4 grid max-w-md gap-2">
-      <input type="hidden" name="id" value={id} />
-      {issueId ? null : (
-        <Field label="Yayındaki sayı (isteğe bağlı)">
-          <select name="issueId" defaultValue="" className={inputCls}>
-            <option value="">Bağımsız yayımla</option>
-            {issues.map((issue) => <option key={issue.id} value={issue.id}>Sayı {issue.number} — {issue.title}</option>)}
+    <div className="mt-4 grid gap-4 md:grid-cols-2">
+      {upcoming.length && !issueId ? (
+        <form action={includeAction} className="grid content-start gap-2 border border-kok bg-kok/5 p-3">
+          <input type="hidden" name="id" value={id} />
+          <p className={labelCls}>Sayıya dahil et</p>
+          <p className="text-xs text-jet/60">Taslak yazı olarak sayının içindekilerine eklenir; sayıyı yayımladığınızda sayıyla birlikte ve ayrı bir yazı olarak çıkar.</p>
+          <select name="issueId" required defaultValue={upcoming[0]?.id} className={inputCls}>
+            {upcoming.map((issue) => (
+              <option key={issue.id} value={issue.id}>
+                Sayı {issue.number} — {issue.title} ({issue.scheduled ? "planlandı" : "hazırlanıyor"})
+              </option>
+            ))}
           </select>
-        </Field>
-      )}
-      <FormMessage state={state} />
-      <div><SubmitButton pendingLabel="Yayımlanıyor…">Kabul et ve yayımla</SubmitButton></div>
-    </form>
+          <FormMessage state={includeState} />
+          <div><SubmitButton pendingLabel="Ekleniyor…">Sayıya ekle</SubmitButton></div>
+        </form>
+      ) : null}
+      <form action={action} className="grid content-start gap-2 border border-jet/30 p-3">
+        <input type="hidden" name="id" value={id} />
+        <p className={labelCls}>Hemen yayımla</p>
+        {issueId ? null : (
+          <Field label="Yayındaki sayı (isteğe bağlı)">
+            <select name="issueId" defaultValue="" className={inputCls}>
+              <option value="">Bağımsız yayımla</option>
+              {issues.map((issue) => <option key={issue.id} value={issue.id}>Sayı {issue.number} — {issue.title}</option>)}
+            </select>
+          </Field>
+        )}
+        <FormMessage state={state} />
+        <div><SubmitButton pendingLabel="Yayımlanıyor…" className={btnCls}>Kabul et ve yayımla</SubmitButton></div>
+      </form>
+    </div>
   );
 }
 
