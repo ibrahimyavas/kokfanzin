@@ -67,6 +67,7 @@ model Article {
   imageCaptions  String[]        @default([])
   pdfUrl         String?
   pdfPages       Int?
+  /// Legacy full-issue flag. Converted PDF articles use the normal issue ordering.
   isIssuePdf     Boolean         @default(false)
   publishWithIssue Boolean       @default(false)
   coverImage     String?

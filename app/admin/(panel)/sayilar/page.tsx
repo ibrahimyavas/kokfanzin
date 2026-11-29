@@ -10,7 +10,7 @@ export default async function AdminIssues() {
   const now = new Date();
   const issues = await db.issue.findMany({
     orderBy: { number: "desc" },
-    include: { _count: { select: { articles: { where: { isIssuePdf: false } }, views: true } } },
+    include: { _count: { select: { articles: true, views: true } } },
   });
   return (
     <div>

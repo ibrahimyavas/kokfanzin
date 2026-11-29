@@ -17,11 +17,17 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export function SubmitButton({
-  children = "Kaydet", pendingLabel = "Kaydediliyor…", name, value, className = btnPrimary,
-}: { children?: React.ReactNode; pendingLabel?: string; name?: string; value?: string; className?: string }) {
+  children = "Kaydet", pendingLabel = "Kaydediliyor…", formAction, onClick, className = btnPrimary,
+}: {
+  children?: React.ReactNode;
+  pendingLabel?: string;
+  formAction?: (form: FormData) => void;
+  onClick?: () => void;
+  className?: string;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} name={name} value={value} className={className}>
+    <button type="submit" disabled={pending} formAction={formAction} onClick={onClick} className={className}>
       {pending ? pendingLabel : children}
     </button>
   );

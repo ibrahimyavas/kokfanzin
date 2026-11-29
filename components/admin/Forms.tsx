@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { acceptSubmission, includeSubmissionInIssue, saveArticle, saveAuthor, saveIssue, type FormState } from "@/app/admin/actions";
+import { acceptSubmission, includeSubmissionInIssue, saveArticle, saveAuthor, saveIssue, type FormState, type IssueIntent } from "@/app/admin/actions";
 import { articlePublicationLabels, formatIstanbulDateTime, issueIsPublished, type ArticlePublicationState } from "@/lib/article-publication";
+import AuthorPicker, { type AuthorOption } from "./AuthorPicker";
 import RichEditor from "./RichEditor";
 import { ImageUpload, ImagesUpload, PdfUpload } from "./Uploaders";
 import { btnCls, Field, FormMessage, inputCls, labelCls, SubmitButton } from "./ui";
@@ -59,6 +60,7 @@ export function ArticleForm({
   const [state, action] = useActionState<FormState, FormData>(saveArticle, saved ? { ok: true, message: "Kaydedildi." } : null);
   const [format, setFormat] = useState(value.format ?? "TEXT");
   const [selected, setSelected] = useState<string[]>(value.authorIds ?? []);
+  const [addedAuthors, setAddedAuthors] = useState<AuthorOption[]>([]);
   const [status, setStatus] = useState(publicationState);
   const [scheduledAt, setScheduledAt] = useState(() => formatIstanbulDateTime(value.publishedAt));
 
@@ -135,26 +137,13 @@ export function ArticleForm({
           <SubmitButton />
         </div>
 
-        <div>
-          <span className={labelCls}>Yazar(lar)</span>
-          <div className="max-h-56 overflow-auto border border-jet bg-paper p-2">
-            {authors.map((a) => (
-              <label key={a.id} className="flex items-center gap-2 px-1 py-1 font-ui text-sm hover:bg-ivory-dim">
-                <input
-                  type="checkbox"
-                  name="authorIds"
-                  value={a.id}
-                  checked={selected.includes(a.id) || a.id === ownAuthorId}
-                  disabled={a.id === ownAuthorId}
-                  onChange={(e) => setSelected((s) => (e.target.checked ? [...s, a.id] : s.filter((x) => x !== a.id)))}
-                  className="h-4 w-4 accent-[var(--color-kok)]"
-                />
-                {a.name}
-              </label>
-            ))}
-            {authors.length === 0 ? <p className="p-2 font-ui text-xs text-jet/60">Önce Yazarlar bölümünden yazar ekleyin.</p> : null}
-          </div>
-        </div>
+        <AuthorPicker
+          authors={[...addedAuthors, ...authors.filter((author) => !addedAuthors.some((a) => a.id === author.id))]}
+          selected={selected}
+          setSelected={setSelected}
+          ownAuthorId={ownAuthorId}
+          onAuthorAdded={canPublish ? (author) => setAddedAuthors((items) => [author, ...items]) : undefined}
+        />
 
         <Field label="Sayı">
           <select name="issueId" defaultValue={value.issueId ?? ""} disabled={issueManaged} className={inputCls}>
@@ -180,7 +169,7 @@ export function ArticleForm({
   );
 }
 
-export type IssueContentOption = { key: string; title: string; authors: string; state: string; editUrl?: string };
+export type IssueContentOption = { key: string; title: string; authors: string; state: string; editUrl?: string; pdf?: boolean };
 
 type IssueValue = {
   id?: string;
@@ -193,26 +182,45 @@ type IssueValue = {
   updatedAt?: Date;
 };
 
+function NewIssuePdfFields({ draftId, authors, onAuthorAdded }: {
+  draftId: string; authors: AuthorOption[]; onAuthorAdded: (author: AuthorOption) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  return (
+    <div className="grid gap-3">
+      <Field label="Yazı başlığı">
+        <input name={`pdfTitle:${draftId}`} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} className={inputCls} />
+      </Field>
+      <PdfUpload name={`pdfUrl:${draftId}`} />
+      <AuthorPicker authors={authors} selected={selected} setSelected={setSelected} onAuthorAdded={onAuthorAdded} name={`pdfAuthors:${draftId}`} />
+    </div>
+  );
+}
+
 export function IssueForm({
-  value = {}, options, contents, authors, pdf,
+  value = {}, options, contents, authors,
 }: {
   value?: IssueValue;
   options: IssueContentOption[];
   contents: string[];
-  authors: { id: string; name: string }[];
-  pdf?: { title: string; url: string | null; authorIds: string[] };
+  authors: AuthorOption[];
 }) {
-  const [state, action] = useActionState<FormState, FormData>(saveIssue, null);
+  const [saveState, action] = useActionState<FormState, FormData>(saveIssue.bind(null, "save"), null);
+  const [publishState, publishAction] = useActionState<FormState, FormData>(saveIssue.bind(null, "publish"), null);
+  const [withdrawState, withdrawAction] = useActionState<FormState, FormData>(saveIssue.bind(null, "withdraw"), null);
+  const [lastAction, setLastAction] = useState<IssueIntent>("save");
+  const state = { save: saveState, publish: publishState, withdraw: withdrawState }[lastAction];
   const [selected, setSelected] = useState(contents);
+  const [addedAuthors, setAddedAuthors] = useState<AuthorOption[]>([]);
+  const authorOptions = [...addedAuthors, ...authors.filter((author) => !addedAuthors.some((a) => a.id === author.id))];
   const [search, setSearch] = useState("");
   const [fields, setFields] = useState({
     number: String(value.number ?? ""),
     title: value.title ?? "",
     description: value.description ?? "",
     publishedAt: formatIstanbulDateTime(value.publishedAt),
-    pdfTitle: pdf?.title ?? "",
   });
-  const [pdfAuthorIds, setPdfAuthorIds] = useState(pdf?.authorIds ?? []);
   const byKey = new Map(options.map((option) => [option.key, option]));
   const query = search.trim().toLocaleLowerCase("tr");
   const available = options.filter((option) => !selected.includes(option.key) &&
@@ -252,31 +260,52 @@ export function IssueForm({
 
       <fieldset className="grid gap-3 border border-jet p-4">
         <legend className={labelCls}>Sayıdaki yazılar</legend>
+        <button
+          type="button"
+          className={`${btnCls} justify-self-start`}
+          onClick={() => {
+            const key = `pdf:${crypto.randomUUID()}`;
+            setSelected((keys) => [...keys, key]);
+          }}
+        >
+          + Yeni PDF yazısı ekle
+        </button>
         <ol className="divide-y divide-jet/20">
           {selected.map((key, index) => {
+            const pdfDraftId = key.startsWith("pdf:") ? key.slice(4) : null;
             const item = byKey.get(key);
-            if (!item) return null;
+            if (!pdfDraftId && !item) return null;
+            const title = item?.title ?? `PDF yazısı ${index + 1}`;
             return (
-              <li key={key} className="flex flex-wrap items-center gap-2 py-2">
+              <li key={key} className="grid gap-3 py-3">
                 <input type="hidden" name="contents" value={key} />
-                <span className="mr-auto">
-                  {item.editUrl ? <a href={item.editUrl} className="underline decoration-kok underline-offset-2">{item.title}</a> : item.title}
-                  <span className="block text-xs text-jet/70">{[item.authors, item.state].filter(Boolean).join(" · ")}</span>
-                </span>
-                <button type="button" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`${item.title} üst sıraya`} className={btnCls}>↑</button>
-                <button type="button" disabled={index === selected.length - 1} onClick={() => move(index, 1)} aria-label={`${item.title} alt sıraya`} className={btnCls}>↓</button>
-                <button type="button" onClick={() => setSelected((keys) => keys.filter((id) => id !== key))} aria-label={`${item.title} sayıdan çıkar`} className={btnCls}>Çıkar</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mr-auto">
+                    {item?.editUrl ? <a href={item.editUrl} className="underline decoration-kok underline-offset-2">{title}</a> : title}
+                    {item ? <span className="block text-xs text-jet/70">{[item.pdf ? "PDF" : "", item.authors, item.state].filter(Boolean).join(" · ")}</span> : null}
+                  </span>
+                  <button type="button" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`${title} üst sıraya`} className={btnCls}>↑</button>
+                  <button type="button" disabled={index === selected.length - 1} onClick={() => move(index, 1)} aria-label={`${title} alt sıraya`} className={btnCls}>↓</button>
+                  <button type="button" onClick={() => setSelected((keys) => keys.filter((id) => id !== key))} aria-label={`${title} sayıdan çıkar`} className={btnCls}>Çıkar</button>
+                </div>
+                {pdfDraftId ? (
+                  <NewIssuePdfFields
+                    draftId={pdfDraftId}
+                    authors={authorOptions}
+                    onAuthorAdded={(author) => setAddedAuthors((items) => [author, ...items])}
+                  />
+                ) : null}
               </li>
             );
           })}
         </ol>
-        <Field label="Yazı ekle">
+        <Field label="Yazılardan seç">
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Başlık veya yazar ara" className={inputCls} />
         </Field>
         <ul className="max-h-56 divide-y divide-jet/20 overflow-auto border border-jet/20 bg-paper px-3">
           {available.map((item) => (
             <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span>{item.title}<span className="block text-xs text-jet/70">{[item.authors, item.state].filter(Boolean).join(" · ")}</span></span>
+              <span>{item.title}<span className="block text-xs text-jet/70">{[item.pdf ? "PDF" : "", item.authors, item.state].filter(Boolean).join(" · ")}</span></span>
               <button type="button" className={btnCls} onClick={() => setSelected((keys) => [...keys, item.key])} aria-label={`${item.title} bu sayıya ${item.key.startsWith("move:") ? "taşı" : "ekle"}`}>
                 {item.key.startsWith("move:") ? "Bu sayıya taşı" : "Ekle"}
               </button>
@@ -286,30 +315,11 @@ export function IssueForm({
         </ul>
       </fieldset>
 
-      <fieldset className="grid gap-3 border border-jet p-4">
-        <legend className={labelCls}>Sayının tamamı (PDF, isteğe bağlı)</legend>
-        <PdfUpload name="pdfUrl" defaultValue={pdf?.url} />
-        <Field label="PDF başlığı">
-          <input name="pdfTitle" value={fields.pdfTitle} onChange={(e) => setFields({ ...fields, pdfTitle: e.target.value })} maxLength={300} className={inputCls} />
-        </Field>
-        <fieldset className="max-h-48 overflow-auto">
-          <legend className={labelCls}>PDF yazarları</legend>
-          {authors.map((author) => (
-            <label key={author.id} className="flex min-h-9 items-center gap-2">
-              <input
-                type="checkbox" name="pdfAuthorIds" value={author.id} checked={pdfAuthorIds.includes(author.id)}
-                onChange={(e) => setPdfAuthorIds((ids) => e.target.checked ? [...ids, author.id] : ids.filter((id) => id !== author.id))}
-              />
-              {author.name}
-            </label>
-          ))}
-        </fieldset>
-      </fieldset>
       <FormMessage state={state} />
       <div className="flex flex-wrap gap-2">
-        <SubmitButton name="intent" value="save" className={btnCls}>{value.status === "PUBLISHED" ? "Değişiklikleri kaydet" : "Taslak olarak kaydet"}</SubmitButton>
-        <SubmitButton name="intent" value="publish">{live ? "Seçili yazıları ve PDF’yi yayımla" : "Sayıyı ve seçili içerikleri yayımla"}</SubmitButton>
-        {value.status === "PUBLISHED" ? <SubmitButton name="intent" value="withdraw" className={btnCls}>Taslağa al</SubmitButton> : null}
+        <SubmitButton onClick={() => setLastAction("save")} className={btnCls}>{value.status === "PUBLISHED" ? "Değişiklikleri kaydet" : "Taslak olarak kaydet"}</SubmitButton>
+        <SubmitButton formAction={publishAction} onClick={() => setLastAction("publish")}>{live ? "Seçili yazıları yayımla" : "Sayıyı ve seçili içerikleri yayımla"}</SubmitButton>
+        {value.status === "PUBLISHED" ? <SubmitButton formAction={withdrawAction} onClick={() => setLastAction("withdraw")} className={btnCls}>Taslağa al</SubmitButton> : null}
       </div>
     </form>
   );

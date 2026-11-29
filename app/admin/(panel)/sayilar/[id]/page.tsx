@@ -11,17 +11,16 @@ export default async function EditIssue({ params }: { params: Promise<{ id: stri
   await requireAdmin("issues");
   const { id } = await params;
   const isNew = id === "yeni";
-  const [issue, last, articles, submissions, authors, fullPdf] = await Promise.all([
+  const [issue, last, articles, submissions, authors] = await Promise.all([
     isNew ? null : db.issue.findUnique({ where: { id } }),
     isNew ? db.issue.findFirst({ orderBy: { number: "desc" }, select: { number: true } }) : null,
     db.article.findMany({
       where: {
-        isIssuePdf: false,
         OR: [{ issueId: null }, ...(!isNew ? [{ issueId: id }] : []), { status: "DRAFT" }, { publishedAt: null }],
       },
       orderBy: [{ position: "asc" }, { publishedAt: "asc" }, { title: "asc" }],
       select: {
-        id: true, title: true, issueId: true, status: true, publishedAt: true, publishWithIssue: true,
+        id: true, title: true, format: true, issueId: true, status: true, publishedAt: true, publishWithIssue: true,
         issue: { select: { number: true } },
         authors: { select: { author: { select: { name: true } } }, orderBy: { order: "asc" } },
         submission: { select: { status: true } },
@@ -33,10 +32,6 @@ export default async function EditIssue({ params }: { params: Promise<{ id: stri
       orderBy: { createdAt: "desc" },
     }),
     db.author.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    isNew ? null : db.article.findFirst({
-      where: { issueId: id, isIssuePdf: true },
-      select: { title: true, pdfUrl: true, authors: { select: { authorId: true }, orderBy: { order: "asc" } } },
-    }),
   ]);
   if (!isNew && !issue) notFound();
   const now = new Date();
@@ -46,6 +41,7 @@ export default async function EditIssue({ params }: { params: Promise<{ id: stri
       .map((a) => ({
         key: `${a.issueId && a.issueId !== id ? "move" : "article"}:${a.id}`,
         title: a.title,
+        pdf: a.format === "PDF",
         authors: a.authors.map(({ author }) => author.name).join(", "),
         state: a.submission?.status === "REJECTED" ? "Gönderi reddedildi"
           : a.issue && a.issueId !== id ? `Sayı ${a.issue.number} · Taslak`
@@ -75,7 +71,6 @@ export default async function EditIssue({ params }: { params: Promise<{ id: stri
         options={options}
         contents={articles.filter((a) => a.issueId === id).map((a) => `article:${a.id}`)}
         authors={authors}
-        pdf={fullPdf ? { title: fullPdf.title, url: fullPdf.pdfUrl, authorIds: fullPdf.authors.map((a) => a.authorId) } : undefined}
       />
     </div>
   );

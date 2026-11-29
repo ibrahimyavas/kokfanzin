@@ -36,8 +36,7 @@ export default async function Home() {
       ? db.issue.findFirst({
           where: { id: settings.featuredIssueId, ...publishedIssueWhere(now) },
           include: {
-            _count: { select: { articles: { where: { ...published, isIssuePdf: false } } } },
-            articles: { where: { ...published, isIssuePdf: true }, select: { id: true } },
+            _count: { select: { articles: { where: published } } },
           },
         })
       : null,
