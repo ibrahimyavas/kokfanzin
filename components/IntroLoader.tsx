@@ -7,29 +7,36 @@ import OrhunSequence from "./OrhunSequence";
 const KEY = "kok_intro_seen";
 
 /** İlk açılışta (oturum başına bir kez) gösterilen yükleme ekranı. Tıklayınca geçilir. */
-export default function IntroLoader() {
+export default function IntroLoader({ onComplete }: { onComplete: () => void }) {
   const [show, setShow] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     let seen = false;
     try { seen = sessionStorage.getItem(KEY) === "1"; } catch {}
-    if (seen) return;
+    if (seen) {
+      onComplete();
+      return;
+    }
     setShow(true);
-    try { sessionStorage.setItem(KEY, "1"); } catch {}
-    const t = setTimeout(() => close(), 3200);
+    const t = setTimeout(() => setLeaving(true), 3200);
     return () => clearTimeout(t);
-  }, []);
+  }, [onComplete]);
 
-  function close() {
-    setLeaving(true);
-    setTimeout(() => setShow(false), 350);
-  }
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => {
+      try { sessionStorage.setItem(KEY, "1"); } catch {}
+      setShow(false);
+      onComplete();
+    }, 350);
+    return () => clearTimeout(t);
+  }, [leaving, onComplete]);
 
   if (!show) return null;
   return (
     <div
-      onClick={close}
+      onClick={() => setLeaving(true)}
       role="dialog"
       aria-label="Kök yükleniyor"
       className={`fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-jet text-ivory transition-opacity duration-300 ${leaving ? "opacity-0" : "opacity-100"}`}
