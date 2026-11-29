@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import KilimArt from "@/components/KilimArt";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
 import { publishedArticleWhere, publishedIssueWhere } from "@/lib/queries";
@@ -32,7 +33,10 @@ export default async function IssuesPage() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={i.coverImage} alt={`Sayı ${i.number} kapağı`} className="h-full w-full object-cover" />
               ) : (
-                <div className="flex h-full items-end p-6 font-text text-9xl leading-none text-ivory">{i.number}</div>
+                <div className="relative h-full">
+                  <KilimArt seed={i.id} />
+                  <span className="absolute bottom-4 left-5 bg-jet px-3 py-1 font-text text-6xl leading-none text-ivory">{i.number}</span>
+                </div>
               )}
             </div>
             <div className="p-4">

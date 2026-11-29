@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Goz } from "./motifs";
+import KilimArt from "./KilimArt";
 
 export type CarouselItem = {
   id: string;
@@ -181,9 +181,8 @@ function Media({ item, active }: { item: CarouselItem; active: boolean }) {
     );
   }
   return (
-    <div className="absolute inset-0 bg-kok">
-      <Goz className={`absolute -right-20 -top-20 h-[520px] w-[520px] text-jet/25 ${active ? "slice-kenburns" : ""}`} />
-      <span className="absolute left-6 top-4 font-text text-[9rem] leading-none text-ivory/15">{item.title.slice(0, 1)}</span>
+    <div className={`absolute inset-0 ${active ? "slice-kenburns" : "scale-110"}`}>
+      <KilimArt seed={item.id} />
     </div>
   );
 }

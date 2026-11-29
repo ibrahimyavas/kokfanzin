@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import KilimArt from "@/components/KilimArt";
 import { notFound } from "next/navigation";
 import { AuthorNames, FormatBadge } from "@/components/ArticleCard";
 import MotifDivider from "@/components/MotifDivider";
@@ -49,7 +50,10 @@ export default async function IssuePage({ params }: { params: Params }) {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={issue.coverImage} alt={`Sayı ${issue.number} kapağı`} className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full items-end p-6 font-text text-9xl leading-none text-ivory">{issue.number}</div>
+            <div className="relative h-full">
+                  <KilimArt seed={issue.id} />
+                  <span className="absolute bottom-4 left-5 bg-jet px-3 py-1 font-text text-6xl leading-none text-ivory">{issue.number}</span>
+                </div>
           )}
         </div>
         <div>

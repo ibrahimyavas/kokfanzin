@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ArticleCardData } from "@/lib/queries";
-import { Goz } from "./motifs";
+import KilimArt from "./KilimArt";
 
 type IssueHero = {
   id: string;
@@ -18,6 +18,8 @@ type HeroProps = {
   title: string;
   text?: string | null;
   image?: string | null;
+  /** Görsel yoksa üretilecek desenin tohumu */
+  seed: string;
   primary: { href: string; label: string };
   secondary?: { href: string; label: string } | null;
 };
@@ -26,7 +28,7 @@ type HeroProps = {
  * Tam genişlik, görselin üstüne yazılmış öne çıkan alan.
  * Sol altta kısa etiket, iki-üç satırlık başlık, tek satır açıklama ve iki düğme.
  */
-function ImageHero({ label, title, text, image, primary, secondary }: HeroProps) {
+function ImageHero({ label, title, text, image, seed, primary, secondary }: HeroProps) {
   return (
     <section
       aria-label={label}
@@ -36,8 +38,8 @@ function ImageHero({ label, title, text, image, primary, secondary }: HeroProps)
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
       ) : (
-        <div className="absolute inset-0 -z-20 bg-kok">
-          <Goz className="absolute -right-24 -top-24 h-[640px] w-[640px] text-jet/25" />
+        <div className="absolute inset-0 -z-20">
+          <KilimArt seed={seed} />
         </div>
       )}
       {/* Okunurluk: genel karartma + alt soldan koyulaşan geçiş */}
@@ -73,6 +75,7 @@ export function FeaturedArticleHero({ a, label }: { a: ArticleCardData; label?: 
       title={a.title}
       text={a.excerpt ?? (author ? a.authors.map((x) => x.author.name).join(", ") : null)}
       image={a.coverImage ?? a.images[0] ?? null}
+      seed={a.id}
       primary={{ href: `/yazi/${a.slug}`, label: a.format === "PHOTO" ? "Fotoğraflara bak" : a.format === "PDF" ? "PDF'i aç" : "Oku" }}
       secondary={author ? { href: `/yazarlar/${author.slug}`, label: a.authors.map((x) => x.author.name).join(", ") } : null}
     />
@@ -86,6 +89,7 @@ export function FeaturedIssueHero({ issue, label }: { issue: IssueHero; label?: 
       title={`Sayı ${issue.number}: ${issue.title}`}
       text={issue.description}
       image={issue.coverImage}
+      seed={issue.id}
       primary={{ href: `/sayilar/${issue.number}`, label: `İçindekiler (${issue._count.articles})` }}
       secondary={issue.articles.length ? { href: `/sayilar/${issue.number}#pdf`, label: "Sayıyı PDF oku" } : null}
     />

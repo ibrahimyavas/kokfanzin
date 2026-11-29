@@ -1,4 +1,5 @@
 import Link from "next/link";
+import KilimArt from "./KilimArt";
 import type { ArticleCardData } from "@/lib/queries";
 import { formatDate } from "@/lib/text";
 
@@ -42,9 +43,9 @@ export default function ArticleCard({ a, showViews = false, size = "md" }: { a: 
             </div>
           </div>
         ) : (
-          <div className="flex aspect-[4/3] items-end border-b border-jet bg-kok p-4 text-ivory">
-            <span className="font-text text-6xl leading-none opacity-30">{a.title.slice(0, 1)}</span>
-            <div className="ml-auto">
+          <div className="relative aspect-[4/3] overflow-hidden border-b border-jet">
+            <KilimArt seed={a.id} className="transition duration-500 group-hover:scale-105" />
+            <div className="absolute left-2 top-2">
               <FormatBadge format={a.format} issuePdf={a.isIssuePdf} />
             </div>
           </div>
