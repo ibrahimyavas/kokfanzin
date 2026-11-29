@@ -398,6 +398,46 @@ export async function saveIssue(intent: IssueIntent, _prev: FormState, form: For
   return { ok: true, message: publish ? (issueIsPublished(issue) ? "Sayı ve seçilen içerikler yayımlandı." : "Sayı ve seçilen içerikler planlandı.") : "Kaydedildi." };
 }
 
+export async function publishIssueArticle(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin("issues");
+  const issueId = str(form, "issueId");
+  const articleId = str(form, "articleId");
+  if (!issueId || !articleId) return { ok: false, message: "Yayımlanacak yazı bulunamadı." };
+
+  try {
+    await editorialTransaction(async (tx) => {
+      const now = new Date();
+      const issue = await tx.issue.findUnique({ where: { id: issueId } });
+      if (!issue || !issueIsPublished(issue, now)) {
+        throw new PublicationError("Bu sayı yayına girdiğinde yazıyı yayımlayabilirsiniz.");
+      }
+      const article = await tx.article.findFirst({ where: { id: articleId, issueId }, include: submissionContent });
+      if (!article) throw new PublicationError("Yazı bu sayıda bulunamadı.");
+      const state = articlePublicationState(article, now);
+      if (state === "PUBLISHED") return;
+      if (state === "SCHEDULED") throw new PublicationError("Bu yazının yayın zamanı belirlenmiş.");
+      if (article.submission?.status === "REJECTED") {
+        throw new PublicationError("Yayımlamadan önce reddedilen gönderiyi yeniden değerlendirin.");
+      }
+      const content = await publicationContent(tx, article);
+      await tx.article.update({
+        where: { id: article.id },
+        data: { ...content, status: "PUBLISHED", publishedAt: now, publishWithIssue: true },
+      });
+      await syncSubmissionPublication(tx, [article.id], true);
+      await refreshSearchText(article.id, tx);
+    });
+  } catch (error) {
+    return publicationFailure(error);
+  }
+
+  revalidatePath(`/admin/sayilar/${issueId}`);
+  revalidatePath("/admin/yazilar");
+  revalidatePath("/admin/gonderiler");
+  revalidateSite();
+  return { ok: true, message: "Yazı yayımlandı." };
+}
+
 export async function deleteIssue(form: FormData) {
   await requireAdmin("issues");
   const id = String(form.get("id"));

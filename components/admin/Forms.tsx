@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { acceptSubmission, includeSubmissionInIssue, saveArticle, saveAuthor, saveIssue, type FormState, type IssueIntent } from "@/app/admin/actions";
+import { acceptSubmission, includeSubmissionInIssue, publishIssueArticle, saveArticle, saveAuthor, saveIssue, type FormState, type IssueIntent } from "@/app/admin/actions";
 import { articlePublicationLabels, formatIstanbulDateTime, issueIsPublished, type ArticlePublicationState } from "@/lib/article-publication";
 import AuthorPicker, { type AuthorOption } from "./AuthorPicker";
 import RichEditor from "./RichEditor";
@@ -321,6 +321,20 @@ export function IssueForm({
         <SubmitButton formAction={publishAction} onClick={() => setLastAction("publish")}>{live ? "Seçili yazıları yayımla" : "Sayıyı ve seçili içerikleri yayımla"}</SubmitButton>
         {value.status === "PUBLISHED" ? <SubmitButton formAction={withdrawAction} onClick={() => setLastAction("withdraw")} className={btnCls}>Taslağa al</SubmitButton> : null}
       </div>
+    </form>
+  );
+}
+
+export function IssueArticlePublishForm({ issueId, articleId, title }: {
+  issueId: string; articleId: string; title: string;
+}) {
+  const [state, action] = useActionState<FormState, FormData>(publishIssueArticle, null);
+  return (
+    <form action={action} aria-label={`${title} yayınlama`} className="ml-auto flex flex-wrap items-center gap-2">
+      <input type="hidden" name="issueId" value={issueId} />
+      <input type="hidden" name="articleId" value={articleId} />
+      <FormMessage state={state} />
+      <SubmitButton pendingLabel="Yayımlanıyor…" className={btnCls}>Bu yazıyı yayımla</SubmitButton>
     </form>
   );
 }
