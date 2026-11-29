@@ -1,4 +1,4 @@
-import { kilimVariant, MOTIF_PATHS } from "@/lib/kilim-art";
+import { isTamga, kilimVariant, MOTIF_PATHS, tamgaOf } from "@/lib/kilim-art";
 
 /**
  * Kapak görseli olmayan içerik için yer tutucu: sitenin renkleri ve halı motifleriyle
@@ -11,13 +11,23 @@ export default function KilimArt({ seed, className = "" }: { seed: string; class
   const cell = v.scale === 1 ? 50 : 80; // desen hücresi
   const m = cell * 0.62; // motif boyutu
   const off = (cell - m) / 2;
-  const motif = (x: number, y: number, size: number, fill: string, k: string | number) => (
-    <g key={k} transform={`translate(${x} ${y}) scale(${size / 24})`} fill={fill}>
-      {MOTIF_PATHS[v.motif].map((p, i) => (
-        <path key={i} d={p.d} fillRule={p.evenodd ? "evenodd" : undefined} />
-      ))}
+  // Tamgalar çizgi olarak (köşeli uçlarla), halı motifleri dolgu olarak çizilir
+  const tamgaGlyph = (d: string, x: number, y: number, size: number, color: string, k: string | number) => (
+    <g key={k} transform={`translate(${x} ${y}) scale(${size / 24})`}>
+      <path d={d} fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="square" strokeLinejoin="miter" />
     </g>
   );
+  const motif = (x: number, y: number, size: number, fill: string, k: string | number) =>
+    isTamga(v.motif) ? (
+      tamgaGlyph(tamgaOf(v.motif).d, x, y, size, fill, k)
+    ) : (
+      <g key={k} transform={`translate(${x} ${y}) scale(${size / 24})`} fill={fill}>
+        {MOTIF_PATHS[v.motif].map((p, i) => (
+          <path key={i} d={p.d} fillRule={p.evenodd ? "evenodd" : undefined} />
+        ))}
+      </g>
+    );
+  const seal = v.seal ? tamgaOf(v.seal) : null;
 
   return (
     <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" className={`block h-full w-full ${className}`} aria-hidden>
@@ -61,6 +71,16 @@ export default function KilimArt({ seed, className = "" }: { seed: string; class
           <rect x="66" y="136" width="168" height="128" fill="none" stroke={accent} strokeWidth="3" />
           {motif(110, 160, 80, fg, "center")}
         </>
+      ) : null}
+
+      {seal ? (
+        // Mühür: köşede zemin renginde kare, içinde çerçeveli tek büyük tamga
+        <g>
+          <title>{`${seal.name} tamgası`}</title>
+          <rect x="196" y="296" width="88" height="88" fill={bg} />
+          <rect x="202" y="302" width="76" height="76" fill="none" stroke={accent} strokeWidth="3" />
+          {tamgaGlyph(seal.d, 214, 314, 52, accent, "seal")}
+        </g>
       ) : null}
     </svg>
   );

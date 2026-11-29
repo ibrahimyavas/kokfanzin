@@ -26,6 +26,17 @@ export const MOTIF_PATHS: Record<string, { d: string; evenodd?: boolean }[]> = {
   ],
 };
 
+/**
+ * Oğuz boy tamgaları — 24×24 ızgarada çizgi (stroke) olarak.
+ * Yalnızca biçiminden emin olunanlar eklenir; yeni tamga eklemek için buraya bir satır yeterli,
+ * desen üreticisi listedeki her tamgayı kendiliğinden kullanır.
+ * Kaynak: Kaşgarlı Mahmud, Divanü Lügati't-Türk'teki boy tamgaları tablosu.
+ */
+export const TAMGAS: Record<string, { name: string; d: string }> = {
+  // Kayı: iki yan çizgi arasında yukarı açılan bir "Y"
+  kayi: { name: "Kayı", d: "M3 3 V21 M21 3 V21 M12 21 V13 M12 13 L8 5 M12 13 L16 5" },
+};
+
 /** Sitenin renkleri: zemin, motif, vurgu */
 export const PALETTES = [
   { bg: "#2b7b84", fg: "#f3efe3", accent: "#2b2b2b" },
@@ -41,10 +52,16 @@ export const LAYOUTS = ["grid", "medallion", "lattice"] as const;
 export type KilimVariant = {
   key: string;
   palette: (typeof PALETTES)[number];
-  motif: keyof typeof MOTIF_PATHS;
+  /** Desende tekrar eden işaret: halı motifi ya da "tamga:<ad>" */
+  motif: string;
   layout: (typeof LAYOUTS)[number];
   scale: 1 | 2;
+  /** Köşede mühür gibi duran tek büyük tamga (yoksa null) */
+  seal: string | null;
 };
+
+export const isTamga = (motif: string) => motif.startsWith("tamga:");
+export const tamgaOf = (motif: string) => TAMGAS[motif.slice("tamga:".length)];
 
 /** FNV-1a: kısa, kararlı metin özeti */
 function hash(s: string) {
@@ -58,10 +75,13 @@ function hash(s: string) {
 
 export function kilimVariant(seed: string): KilimVariant {
   const h = hash(seed);
-  const motifs = Object.keys(MOTIF_PATHS);
+  const tamgas = Object.keys(TAMGAS).map((t) => `tamga:${t}`);
+  const motifs = [...Object.keys(MOTIF_PATHS), ...tamgas];
   const palette = PALETTES[h % PALETTES.length];
   const motif = motifs[Math.floor(h / 7) % motifs.length];
   const layout = LAYOUTS[Math.floor(h / 53) % LAYOUTS.length];
   const scale = (Math.floor(h / 211) % 2 ? 2 : 1) as 1 | 2;
-  return { key: `ka${h.toString(36)}`, palette, motif, layout, scale };
+  // Yaklaşık her üç görselden birinde köşede tamga mührü; desen zaten tamgaysa mühür eklenmez
+  const seal = tamgas.length && !isTamga(motif) && Math.floor(h / 997) % 3 === 0 ? tamgas[Math.floor(h / 4999) % tamgas.length] : null;
+  return { key: `ka${h.toString(36)}`, palette, motif, layout, scale, seal };
 }
