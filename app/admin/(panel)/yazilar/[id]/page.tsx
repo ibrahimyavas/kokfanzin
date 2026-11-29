@@ -42,9 +42,6 @@ export default async function EditArticle({ params, searchParams }: P) {
   if (!a) notFound();
   const mine = a.authors.some((x) => x.authorId === me.authorId);
   if (!editor && !mine) redirect("/admin/yazilar?yetki=yok");
-  if (a.isIssuePdf && a.issueId) {
-    redirect(editor ? `/admin/sayilar/${a.issueId}` : "/admin/yazilar");
-  }
   const locked = !editor && a.status === "PUBLISHED";
   const publicationState = articlePublicationState(a);
   const { submission, ...article } = a;

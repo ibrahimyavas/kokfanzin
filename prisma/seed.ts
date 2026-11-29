@@ -101,7 +101,7 @@ async function main() {
     data: {
       title: "Kök Sayı 1 — Kök", slug: "kok-sayi-1-kok", format: "PDF", pdfUrl: "/seed/ornek-sayi.pdf",
       status: "PUBLISHED", publishedAt: issue1.publishedAt, issueId: issue1.id,
-      isIssuePdf: true, publishWithIssue: true, searchText: fold("Kök Sayı 1 Kök Ayşe Bozkurt Deniz Ötüken Bora Kağan"),
+      position: 4, publishWithIssue: true, searchText: fold("Kök Sayı 1 Kök Ayşe Bozkurt Deniz Ötüken Bora Kağan"),
       authors: { create: [ayse.id, deniz.id, bora.id].map((authorId, order) => ({ authorId, order })) },
     },
   });

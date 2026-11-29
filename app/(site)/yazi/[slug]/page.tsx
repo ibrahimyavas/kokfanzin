@@ -60,7 +60,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
           ) : null}
           <time className="text-jet/60">{formatDate(a.publishedAt)}</time>
           <span className="text-jet/60">
-            {a.isIssuePdf ? "Tam sayı PDF" : a.format === "TEXT" ? `${a.readingMinutes} dk okuma` : FORMAT_LABEL[a.format]}
+            {a.format === "TEXT" ? `${a.readingMinutes} dk okuma` : FORMAT_LABEL[a.format]}
           </span>
         </div>
         <h1 className="mt-4 font-text text-5xl leading-[1.05] sm:text-6xl">{a.title}</h1>

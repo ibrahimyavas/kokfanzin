@@ -20,11 +20,11 @@ export function AuthorNames({ authors }: { authors: ArticleCardData["authors"] }
   );
 }
 
-export function FormatBadge({ format, issuePdf = false }: { format: keyof typeof FORMAT_LABEL; issuePdf?: boolean }) {
+export function FormatBadge({ format }: { format: keyof typeof FORMAT_LABEL }) {
   if (format === "TEXT") return null;
   return (
     <span className="border border-jet bg-ivory text-jet px-1.5 py-0.5 font-ui text-[10px] font-bold uppercase tracking-[0.12em]">
-      {issuePdf ? "Tam sayı PDF" : FORMAT_LABEL[format]}
+      {FORMAT_LABEL[format]}
     </span>
   );
 }
@@ -39,14 +39,14 @@ export default function ArticleCard({ a, showViews = false, size = "md" }: { a: 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover grayscale transition duration-300 group-hover:grayscale-0" />
             <div className="absolute left-2 top-2">
-              <FormatBadge format={a.format} issuePdf={a.isIssuePdf} />
+              <FormatBadge format={a.format} />
             </div>
           </div>
         ) : (
           <div className="relative aspect-[4/3] overflow-hidden border-b border-jet">
             <KilimArt seed={a.id} className="transition duration-500 group-hover:scale-105" />
             <div className="absolute left-2 top-2">
-              <FormatBadge format={a.format} issuePdf={a.isIssuePdf} />
+              <FormatBadge format={a.format} />
             </div>
           </div>
         )}

@@ -16,8 +16,7 @@ export default async function IssuesPage() {
     where: publishedIssueWhere(now),
     orderBy: { number: "desc" },
     include: {
-      _count: { select: { articles: { where: { ...published, isIssuePdf: false } } } },
-      articles: { where: { ...published, isIssuePdf: true }, select: { id: true } },
+      _count: { select: { articles: { where: published } } },
     },
   });
 
@@ -45,7 +44,7 @@ export default async function IssuesPage() {
               </p>
               <h2 className="mt-1 font-text text-3xl leading-tight group-hover:text-kok">{i.title}</h2>
               <p className="mt-2 font-ui text-xs uppercase tracking-[0.1em] text-jet/60">
-                {i._count.articles} yazı{i.articles.length ? " · PDF" : ""}
+                {i._count.articles} yazı
               </p>
             </div>
           </Link>
