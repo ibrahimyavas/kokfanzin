@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Logo from "./Logo";
 import MotifDivider from "./MotifDivider";
+import { CookiePreferencesLink } from "./SitePrompts";
 import SubmissionForm from "./SubmissionForm";
 import { SubscribeLink } from "./SubscribePopup";
 
@@ -28,6 +29,7 @@ export default function Footer() {
             <Link href="/arsiv" className="hover:text-kok">Arşiv</Link>
             <Link href="/yazarlar" className="hover:text-kok">Yazarlar</Link>
             <SubscribeLink className="uppercase tracking-[0.12em] hover:text-kok">Haber al</SubscribeLink>
+            <CookiePreferencesLink className="cursor-pointer uppercase tracking-[0.12em] hover:text-kok" />
             <a href="https://www.instagram.com/kok.fanzin/" target="_blank" rel="noopener noreferrer" className="hover:text-kok">Instagram</a>
           </nav>
           <span className="text-ivory/50">© {new Date().getFullYear()} Kök Fanzin</span>
