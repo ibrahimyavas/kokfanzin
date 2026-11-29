@@ -1,5 +1,4 @@
-export const CONSENT_COOKIE = "kok_cookie_consent";
-export const CONSENT_CHANGE_EVENT = "kok:cookie-consent-changed";
+const CONSENT_COOKIE = "kok_cookie_consent";
 const CONSENT_MAX_AGE = 180 * 24 * 60 * 60;
 
 export type CookiePreference = "accepted" | "rejected";
@@ -20,7 +19,6 @@ export function saveCookiePreference(preference: CookiePreference) {
   try {
     document.cookie = `${CONSENT_COOKIE}=${preference}; Path=/; Max-Age=${CONSENT_MAX_AGE}; SameSite=Lax${secure}`;
   } catch {
-    // Çerezler engellenmişse ziyaret sayımı kapalı kalır.
+    // Çerez saklanamadığında kullanıcı yine siteye devam edebilir.
   }
-  window.dispatchEvent(new Event(CONSENT_CHANGE_EVENT));
 }

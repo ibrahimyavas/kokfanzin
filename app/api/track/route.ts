@@ -1,13 +1,10 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { CONSENT_COOKIE } from "@/lib/cookie-consent";
 import { db } from "@/lib/db";
 
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse/i;
 
 export async function POST(req: NextRequest) {
-  if (req.cookies.get(CONSENT_COOKIE)?.value !== "accepted") return new NextResponse(null, { status: 204 });
-
   const ua = req.headers.get("user-agent") ?? "";
   if (BOT.test(ua)) return new NextResponse(null, { status: 204 });
 
