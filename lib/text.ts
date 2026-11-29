@@ -21,6 +21,10 @@ export function stripHtml(html: string): string {
   return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
 
+export function hasVisibleText(text: string): boolean {
+  return /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(text);
+}
+
 export function readingMinutes(html: string): number {
   const words = stripHtml(html).split(" ").filter(Boolean).length;
   return Math.max(1, Math.round(words / 200));

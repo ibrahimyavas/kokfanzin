@@ -25,7 +25,8 @@ export default async function ArchivePage({ searchParams }: { searchParams: SP }
     sayfa: Number(one("sayfa") ?? 1) || 1,
   };
 
-  const [result, facets] = await Promise.all([searchArchive(filters), archiveFacets()]);
+  const now = new Date();
+  const [result, facets] = await Promise.all([searchArchive(filters, now), archiveFacets(now)]);
   const firstYear = facets.minDate?.getFullYear() ?? new Date().getFullYear();
   const lastYear = Math.max(facets.maxDate?.getFullYear() ?? firstYear, new Date().getFullYear());
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i);

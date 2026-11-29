@@ -10,7 +10,9 @@ export const articleCardInclude = {
 
 export type ArticleCardData = Prisma.ArticleGetPayload<{ include: typeof articleCardInclude }>;
 
-export const published = { status: "PUBLISHED" as const, publishedAt: { lte: new Date() } };
+export function publishedArticleWhere(now = new Date()) {
+  return { status: "PUBLISHED" as const, publishedAt: { lte: now } };
+}
 
 export type ArchiveFilters = {
   q?: string;
@@ -25,8 +27,8 @@ export type ArchiveFilters = {
 
 export const PAGE_SIZE = 12;
 
-export async function searchArchive(f: ArchiveFilters) {
-  const where: Prisma.ArticleWhereInput = { status: "PUBLISHED", publishedAt: { lte: new Date() } };
+export async function searchArchive(f: ArchiveFilters, now = new Date()) {
+  const where: Prisma.ArticleWhereInput = publishedArticleWhere(now);
   const and: Prisma.ArticleWhereInput[] = [];
 
   if (f.q?.trim()) {
@@ -58,22 +60,23 @@ export async function searchArchive(f: ArchiveFilters) {
   return { total, items, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
-export async function archiveFacets() {
+export async function archiveFacets(now = new Date()) {
+  const published = publishedArticleWhere(now);
   const [authors, issues, bounds] = await Promise.all([
     db.author.findMany({
-      where: { articles: { some: { article: { status: "PUBLISHED" } } } },
+      where: { articles: { some: { article: published } } },
       orderBy: { name: "asc" },
       select: { name: true, slug: true },
     }),
     db.issue.findMany({ where: { status: "PUBLISHED" }, orderBy: { number: "desc" }, select: { number: true, title: true } }),
-    db.article.aggregate({ where: { status: "PUBLISHED" }, _min: { publishedAt: true }, _max: { publishedAt: true } }),
+    db.article.aggregate({ where: published, _min: { publishedAt: true }, _max: { publishedAt: true } }),
   ]);
   return { authors, issues, minDate: bounds._min.publishedAt, maxDate: bounds._max.publishedAt };
 }
 
 /** Yazının arama metnini (başlık + özet + yazarlar + etiketler) yeniden hesaplar. */
-export async function refreshSearchText(articleId: string) {
-  const a = await db.article.findUnique({
+export async function refreshSearchText(articleId: string, client: Pick<Prisma.TransactionClient, "article"> = db) {
+  const a = await client.article.findUnique({
     where: { id: articleId },
     include: { authors: { include: { author: true } }, issue: true },
   });
@@ -81,5 +84,5 @@ export async function refreshSearchText(articleId: string) {
   const text = fold(
     [a.title, a.excerpt ?? "", a.tags.join(" "), a.authors.map((x) => x.author.name).join(" "), a.issue?.title ?? ""].join(" "),
   );
-  await db.article.update({ where: { id: articleId }, data: { searchText: text } });
+  await client.article.update({ where: { id: articleId }, data: { searchText: text } });
 }

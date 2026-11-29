@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { deleteSubmission, setSubmissionStatus } from "@/app/admin/actions";
 import { ConfirmDelete } from "@/components/admin/ConfirmDelete";
+import { articlePublicationLabels, articlePublicationState } from "@/lib/article-publication";
 import { db } from "@/lib/db";
 import { formatDate } from "@/lib/text";
 
@@ -17,7 +18,7 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
       where: filter ? { status: filter } : {},
       orderBy: { createdAt: "desc" },
       take: 200,
-      include: { article: { select: { id: true, status: true } } },
+      include: { article: { select: { id: true, status: true, publishedAt: true } } },
     }),
     db.submission.groupBy({ by: ["status"], _count: true }),
   ]);
@@ -49,7 +50,7 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
               <span className="text-xs text-jet/60">{s.name} · {formatDate(s.createdAt)}</span>
               {s.article ? (
                 <span className="ml-auto text-[10px] font-bold uppercase tracking-[0.1em] text-kok">
-                  Yazı · {s.article.status === "PUBLISHED" ? "yayında" : "taslak"}
+                  Yazı · {articlePublicationLabels[articlePublicationState(s.article)].toLocaleLowerCase("tr")}
                 </span>
               ) : null}
               <span className={`${s.article ? "" : "ml-auto "}bg-jet px-2 py-0.5 text-[10px] font-bold uppercase text-ivory`}>{STATUS[s.status]}</span>

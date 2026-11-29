@@ -6,6 +6,7 @@ import MotifDivider from "@/components/MotifDivider";
 import PdfReader from "@/components/readers/PdfReader";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
+import { publishedArticleWhere } from "@/lib/queries";
 import { formatDate } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ async function load(numberStr: string) {
     where: { number, status: "PUBLISHED" },
     include: {
       articles: {
-        where: { status: "PUBLISHED" },
+        where: publishedArticleWhere(),
         orderBy: [{ position: "asc" }, { publishedAt: "asc" }],
         include: { authors: { include: { author: true }, orderBy: { order: "asc" } } },
       },

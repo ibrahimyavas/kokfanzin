@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
+import { publishedArticleWhere } from "@/lib/queries";
 import { formatDate } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Sayılar" };
@@ -11,7 +12,7 @@ export default async function IssuesPage() {
   const issues = await db.issue.findMany({
     where: { status: "PUBLISHED" },
     orderBy: { number: "desc" },
-    include: { _count: { select: { articles: { where: { status: "PUBLISHED" } } } } },
+    include: { _count: { select: { articles: { where: publishedArticleWhere() } } } },
   });
 
   return (

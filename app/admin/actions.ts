@@ -4,11 +4,12 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { articlePublicationState, parseIstanbulDateTime } from "@/lib/article-publication";
 import { ACCOUNT_DOMAIN, can, getSession, requireAdmin, type Role } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { refreshSearchText } from "@/lib/queries";
 import { cleanHtml } from "@/lib/sanitize";
-import { plainTextToHtml, readingMinutes, slugify } from "@/lib/text";
+import { hasVisibleText, plainTextToHtml, readingMinutes, slugify, stripHtml } from "@/lib/text";
 
 export type FormState = { ok: boolean; message: string } | null;
 
@@ -85,7 +86,7 @@ function revalidateSite() {
 const articleSchema = z.object({
   title: z.string().trim().min(1, "Başlık gerekli").max(300),
   format: z.enum(["TEXT", "PHOTO", "PDF"]),
-  status: z.enum(["DRAFT", "PUBLISHED"]),
+  status: z.enum(["DRAFT", "PUBLISHED", "SCHEDULED"]),
 });
 
 export async function saveArticle(_prev: FormState, form: FormData): Promise<FormState> {
@@ -95,18 +96,24 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   const { title, format } = parsed.data;
   let status = parsed.data.status;
+  const existing = id
+    ? await db.article.findUnique({
+        where: { id },
+        select: { status: true, publishedAt: true, authors: { select: { authorId: true } } },
+      })
+    : null;
 
   // Yazar: yalnızca kendi yazısını taslak olarak düzenler; yayımlama editör/admin işidir
   const isAuthor = !can(me.role, "allArticles");
   if (isAuthor) {
     if (!me.authorId) return { ok: false, message: "Hesabınız bir yazar profiline bağlı değil. Bir yöneticiye başvurun." };
     if (id) {
-      const existing = await db.article.findUnique({ where: { id }, include: { authors: true } });
       if (!existing || !existing.authors.some((a) => a.authorId === me.authorId)) return { ok: false, message: "Bu yazıyı düzenleme yetkiniz yok." };
       if (existing.status === "PUBLISHED") return { ok: false, message: "Yayımlanmış yazıyı yalnızca editör düzenleyebilir." };
     }
     status = "DRAFT";
   }
+  if (id && !existing) return { ok: false, message: "Yazı bulunamadı." };
 
   const content = cleanHtml(String(form.get("content") ?? ""));
   const images = form.getAll("images").map(String).filter(Boolean);
@@ -117,11 +124,20 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
 
   if (format === "PHOTO" && images.length === 0) return { ok: false, message: "Fotoğraf yazısı için en az bir fotoğraf yükleyin." };
   if (format === "PDF" && !pdfUrl) return { ok: false, message: "PDF yazısı için bir PDF yükleyin." };
-  if (format === "TEXT" && !content.replace(/<[^>]+>/g, "").trim()) return { ok: false, message: "Metin boş olamaz." };
+  if (format === "TEXT" && !hasVisibleText(stripHtml(content))) return { ok: false, message: "Metin alanına okunabilir bir metin girin." };
   if (authorIds.length === 0) return { ok: false, message: "En az bir yazar seçin." };
 
-  let publishedAt = date(form, "publishedAt");
-  if (status === "PUBLISHED" && !publishedAt) publishedAt = new Date();
+  const now = new Date();
+  let publishedAt = existing?.publishedAt ?? null;
+  if (status === "SCHEDULED") {
+    publishedAt = parseIstanbulDateTime(str(form, "publishedAt"));
+    if (!publishedAt || publishedAt <= now) {
+      return { ok: false, message: "İstanbul saatine göre geçerli bir ileri yayın tarihi seçin." };
+    }
+  } else if (status === "PUBLISHED" && (!existing || articlePublicationState(existing, now) !== "PUBLISHED")) {
+    publishedAt = now;
+  }
+  const savedStatus: "DRAFT" | "PUBLISHED" = status === "DRAFT" ? "DRAFT" : "PUBLISHED";
 
   const data = {
     title,
@@ -134,20 +150,22 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     pdfUrl: format === "PDF" ? pdfUrl : null,
     coverImage: str(form, "coverImage"),
     tags: (str(form, "tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
-    status,
+    status: savedStatus,
     publishedAt,
     position: Number(str(form, "position") ?? 0) || 0,
     readingMinutes: format === "TEXT" ? readingMinutes(content) : format === "PHOTO" ? Math.max(1, Math.round(images.length / 4)) : 1,
     issueId: str(form, "issueId"),
   };
 
-  const article = id
-    ? await db.article.update({ where: { id }, data })
-    : await db.article.create({ data });
-
-  await db.articleAuthor.deleteMany({ where: { articleId: article.id } });
-  await db.articleAuthor.createMany({ data: authorIds.map((authorId, order) => ({ articleId: article.id, authorId, order })) });
-  await refreshSearchText(article.id);
+  const article = await db.$transaction(async (tx) => {
+    const saved = id
+      ? await tx.article.update({ where: { id }, data })
+      : await tx.article.create({ data });
+    await tx.articleAuthor.deleteMany({ where: { articleId: saved.id } });
+    await tx.articleAuthor.createMany({ data: authorIds.map((authorId, order) => ({ articleId: saved.id, authorId, order })) });
+    await refreshSearchText(saved.id, tx);
+    return saved;
+  });
 
   revalidateSite();
   if (!id) redirect(`/admin/yazilar/${article.id}?kaydedildi=1`);

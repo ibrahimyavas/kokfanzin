@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
+import { publishedArticleWhere } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Yazarlar" };
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function AuthorsPage() {
   const authors = await db.author.findMany({
     orderBy: { name: "asc" },
-    include: { _count: { select: { articles: { where: { article: { status: "PUBLISHED" } } } } } },
+    include: { _count: { select: { articles: { where: { article: publishedArticleWhere() } } } } },
   });
   const visible = authors.filter((a) => a._count.articles > 0);
 

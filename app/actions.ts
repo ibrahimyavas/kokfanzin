@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { mailSubmission } from "@/lib/mail";
+import { hasVisibleText } from "@/lib/text";
 
 export type SubmitState = { ok: boolean; message: string } | null;
 
@@ -11,7 +12,8 @@ const schema = z.object({
   name: z.string().trim().min(2, "Adınızı yazın").max(120),
   email: z.string().trim().email("Geçerli bir e-posta yazın").max(200),
   title: z.string().trim().min(2, "Bir başlık yazın").max(200),
-  body: z.string().trim().min(30, "Metin en az 30 karakter olmalı").max(60000),
+  body: z.string().trim().min(30, "Metin en az 30 karakter olmalı").max(60000)
+    .refine(hasVisibleText, "Okunabilir bir metin girin."),
   consent: z.literal("on", { message: "Onay kutusunu işaretleyin" }),
 });
 

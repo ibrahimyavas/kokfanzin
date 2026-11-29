@@ -7,14 +7,14 @@ import PdfReader from "@/components/readers/PdfReader";
 import PhotoReader from "@/components/readers/PhotoReader";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
-import { articleCardInclude, published } from "@/lib/queries";
+import { articleCardInclude, publishedArticleWhere } from "@/lib/queries";
 import { formatDate } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ slug: string }>;
 
-const load = (slug: string) =>
+const load = (slug: string, published = publishedArticleWhere()) =>
   db.article.findFirst({ where: { slug: decodeURIComponent(slug), ...published }, include: articleCardInclude });
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -28,7 +28,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 export default async function ArticlePage({ params }: { params: Params }) {
-  const a = await load((await params).slug);
+  const published = publishedArticleWhere();
+  const a = await load((await params).slug, published);
   if (!a) notFound();
 
   const related = await db.article.findMany({

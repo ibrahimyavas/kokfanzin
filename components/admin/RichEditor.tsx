@@ -5,14 +5,24 @@ import Link from "@tiptap/extension-link";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useRef, useState } from "react";
-import { plainTextToHtml } from "@/lib/text";
+import { hasVisibleText, plainTextToHtml, stripHtml } from "@/lib/text";
 import { labelCls, uploadFile } from "./ui";
 
 /**
  * Zengin metin editörü. Ayrıca .txt / .md dosyasından ya da panodan düz metin aktarılabilir
  * (boş satırlar paragraf olur).
  */
-export default function RichEditor({ name, label, defaultValue = "" }: { name: string; label: string; defaultValue?: string }) {
+export default function RichEditor({
+  name,
+  label,
+  defaultValue = "",
+  originalText,
+}: {
+  name: string;
+  label: string;
+  defaultValue?: string;
+  originalText?: string;
+}) {
   const [html, setHtml] = useState(defaultValue);
   const txtRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLInputElement>(null);
@@ -35,27 +45,44 @@ export default function RichEditor({ name, label, defaultValue = "" }: { name: s
     setHtml(editor.getHTML());
   };
 
+  function closePaste() {
+    setPlain("");
+    setPasteOpen(false);
+  }
+
   return (
     <div>
       <span className={labelCls}>{label}</span>
       <input type="hidden" name={name} value={html} />
+      {originalText && !hasVisibleText(stripHtml(html)) ? (
+        <button type="button" disabled={!editor} className="mb-2 border border-jet px-3 py-1 font-ui text-xs font-bold disabled:opacity-50" onClick={() => importPlain(originalText, true)}>
+          Gönderiden metni geri getir
+        </button>
+      ) : null}
       <div className="border border-jet bg-paper">
-        <Toolbar editor={editor} onTxt={() => txtRef.current?.click()} onImg={() => imgRef.current?.click()} onPaste={() => setPasteOpen((v) => !v)} />
+        <Toolbar editor={editor} onTxt={() => txtRef.current?.click()} onImg={() => imgRef.current?.click()} onPaste={() => setPasteOpen(true)} />
         {pasteOpen ? (
           <div className="border-b border-jet bg-ivory-dim p-3">
             <textarea
               value={plain}
-              onChange={(e) => setPlain(e.target.value)}
+              onChange={(e) => {
+                const text = e.currentTarget.value;
+                setPlain(text);
+                e.currentTarget.setCustomValidity(text.trim() ? "Kaydetmeden önce metni editöre aktarın veya yapıştırmayı iptal edin." : "");
+              }}
               rows={8}
               placeholder="Düz metni buraya yapıştırın. Boş satırla ayrılan bölümler paragraf olur."
               className="w-full border border-jet bg-paper p-2 font-text text-base focus:outline-none"
             />
             <div className="mt-2 flex gap-2">
-              <button type="button" className="border border-jet px-3 py-1 font-ui text-xs font-bold uppercase" onClick={() => { importPlain(plain, true); setPlain(""); setPasteOpen(false); }}>
+              <button type="button" className="border border-jet px-3 py-1 font-ui text-xs font-bold uppercase" onClick={() => { importPlain(plain, true); closePaste(); }}>
                 Metni değiştir
               </button>
-              <button type="button" className="border border-jet px-3 py-1 font-ui text-xs font-bold uppercase" onClick={() => { importPlain(plain, false); setPlain(""); setPasteOpen(false); }}>
+              <button type="button" className="border border-jet px-3 py-1 font-ui text-xs font-bold uppercase" onClick={() => { importPlain(plain, false); closePaste(); }}>
                 İmlece ekle
+              </button>
+              <button type="button" className="px-3 py-1 font-ui text-xs font-bold uppercase" onClick={closePaste}>
+                İptal
               </button>
             </div>
           </div>

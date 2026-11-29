@@ -1,7 +1,10 @@
+import type { Prisma } from "@prisma/client";
 import Link from "next/link";
 import { FORMAT_LABEL } from "@/components/ArticleCard";
 import { btnPrimary, inputCls } from "@/components/admin/styles";
+import { articlePublicationLabels, articlePublicationState } from "@/lib/article-publication";
 import { db } from "@/lib/db";
+import { publishedArticleWhere } from "@/lib/queries";
 import { fold, formatDate } from "@/lib/text";
 import { can, requireAdmin } from "@/lib/auth";
 
@@ -11,12 +14,18 @@ export default async function AdminArticles({ searchParams }: { searchParams: SP
   const me = await requireAdmin();
   const { q, durum, yetki } = await searchParams;
   const own = !can(me.role, "allArticles");
+  const now = new Date();
+  const publication: Prisma.ArticleWhereInput =
+    durum === "PUBLISHED" ? publishedArticleWhere(now)
+    : durum === "SCHEDULED" ? { status: "PUBLISHED", publishedAt: { gt: now } }
+    : durum === "DRAFT" ? { OR: [{ status: "DRAFT" }, { status: "PUBLISHED", publishedAt: null }] }
+    : {};
   const articles = await db.article.findMany({
     where: {
       // Yazar yalnızca kendi yazılarını görür
       ...(own ? { authors: { some: { authorId: me.authorId ?? "-" } } } : {}),
       ...(q ? { searchText: { contains: fold(q) } } : {}),
-      ...(durum === "DRAFT" || durum === "PUBLISHED" ? { status: durum } : {}),
+      ...publication,
     },
     orderBy: [{ updatedAt: "desc" }],
     include: {
@@ -44,6 +53,7 @@ export default async function AdminArticles({ searchParams }: { searchParams: SP
         <select name="durum" defaultValue={durum ?? ""} className={`${inputCls} max-w-[160px]`}>
           <option value="">Tümü</option>
           <option value="PUBLISHED">Yayında</option>
+          <option value="SCHEDULED">Planlandı</option>
           <option value="DRAFT">Taslak</option>
         </select>
         <button className="border border-jet px-4 text-xs font-bold uppercase">Süz</button>
@@ -72,7 +82,7 @@ export default async function AdminArticles({ searchParams }: { searchParams: SP
                 <td className="p-3">{FORMAT_LABEL[a.format]}</td>
                 <td className="p-3">
                   <span className={`px-2 py-0.5 text-[10px] font-bold uppercase ${a.status === "PUBLISHED" ? "bg-kok text-ivory" : "border border-jet"}`}>
-                    {a.status === "PUBLISHED" ? "Yayında" : "Taslak"}
+                    {articlePublicationLabels[articlePublicationState(a, now)]}
                   </span>
                 </td>
                 <td className="p-3 whitespace-nowrap">{formatDate(a.publishedAt)}</td>

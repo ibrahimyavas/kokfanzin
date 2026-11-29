@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { saveArticle, saveAuthor, saveIssue, type FormState } from "@/app/admin/actions";
+import { articlePublicationLabels, formatIstanbulDateTime, type ArticlePublicationState } from "@/lib/article-publication";
 import RichEditor from "./RichEditor";
 import { ImageUpload, ImagesUpload, PdfUpload } from "./Uploaders";
 import { Field, FormMessage, inputCls, labelCls, SubmitButton } from "./ui";
@@ -24,7 +25,6 @@ type ArticleValue = {
   pdfUrl?: string | null;
   coverImage?: string | null;
   tags?: string[];
-  status?: "DRAFT" | "PUBLISHED";
   publishedAt?: Date | null;
   position?: number;
   issueId?: string | null;
@@ -45,6 +45,8 @@ export function ArticleForm({
   canPublish = true,
   ownAuthorId = null,
   readOnly = false,
+  publicationState = "DRAFT",
+  originalText,
 }: {
   value?: ArticleValue;
   issues: { id: string; number: number; title: string }[];
@@ -55,10 +57,14 @@ export function ArticleForm({
   /** Yazar rolü: kendi profili her zaman işaretli kalır */
   ownAuthorId?: string | null;
   readOnly?: boolean;
+  publicationState?: ArticlePublicationState;
+  originalText?: string;
 }) {
   const [state, action] = useActionState<FormState, FormData>(saveArticle, saved ? { ok: true, message: "Kaydedildi." } : null);
   const [format, setFormat] = useState(value.format ?? "TEXT");
   const [selected, setSelected] = useState<string[]>(value.authorIds ?? []);
+  const [status, setStatus] = useState(publicationState);
+  const [scheduledAt, setScheduledAt] = useState(() => formatIstanbulDateTime(value.publishedAt));
 
   return (
     <form action={action} className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -100,6 +106,7 @@ export function ArticleForm({
           name="content"
           label={format === "TEXT" ? "Metin" : "Giriş metni (isteğe bağlı)"}
           defaultValue={value.content ?? ""}
+          originalText={format === "TEXT" ? originalText : undefined}
         />
       </div>
 
@@ -108,19 +115,22 @@ export function ArticleForm({
           {canPublish ? (
             <>
               <Field label="Durum">
-                <select name="status" defaultValue={value.status ?? "DRAFT"} className={inputCls}>
+                <select name="status" value={status} onChange={(e) => setStatus(e.target.value as ArticlePublicationState)} className={inputCls}>
                   <option value="DRAFT">Taslak</option>
-                  <option value="PUBLISHED">Yayında</option>
+                  <option value="PUBLISHED">{publicationState === "PUBLISHED" ? "Yayında" : "Hemen yayımla"}</option>
+                  <option value="SCHEDULED">Zamanla</option>
                 </select>
               </Field>
-              <Field label="Yayın tarihi" hint="Boşsa yayımlarken şimdiki zaman. İleri tarih = zamanlanmış.">
-                <input type="datetime-local" name="publishedAt" defaultValue={toLocal(value.publishedAt)} className={inputCls} />
-              </Field>
+              {status === "SCHEDULED" ? (
+                <Field label="Yayın tarihi (İstanbul saati)">
+                  <input type="datetime-local" name="publishedAt" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} required className={inputCls} />
+                </Field>
+              ) : null}
             </>
           ) : (
             <p className="font-ui text-sm">
               <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-jet/70">Durum</span>
-              {value.status === "PUBLISHED" ? "Yayında" : "Taslak — editör inceleyip yayımlar"}
+              {publicationState === "DRAFT" ? "Taslak — editör inceleyip yayımlar" : articlePublicationLabels[publicationState]}
             </p>
           )}
           <FormMessage state={state} />

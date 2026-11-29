@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import ArticleCard from "@/components/ArticleCard";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
-import { articleCardInclude, published } from "@/lib/queries";
+import { articleCardInclude, publishedArticleWhere } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export default async function AuthorPage({ params }: { params: Params }) {
   const author = await db.author.findUnique({ where: { slug: (await params).slug } });
   if (!author) notFound();
   const articles = await db.article.findMany({
-    where: { ...published, authors: { some: { authorId: author.id } } },
+    where: { ...publishedArticleWhere(), authors: { some: { authorId: author.id } } },
     orderBy: { publishedAt: "desc" },
     include: articleCardInclude,
   });
