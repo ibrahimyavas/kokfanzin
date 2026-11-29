@@ -5,6 +5,8 @@ import MotifDivider from "./MotifDivider";
 import SubmissionForm from "./SubmissionForm";
 import { Goz } from "./motifs";
 
+const instagramUrl = "https://www.instagram.com/kok.fanzin/";
+
 const navLinkClass =
   "kok-footer-nav-link inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 py-1 text-sm text-ivory/80 transition-colors duration-150 hover:text-kok-light hover:underline hover:underline-offset-4 min-[571px]:min-h-9";
 
@@ -79,7 +81,7 @@ export default function Footer() {
             <ul className="grid gap-0.5">
               <li>
                 <a
-                  href="https://www.instagram.com/kok.fanzin/"
+                  href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram (yeni sekmede açılır)"
@@ -112,6 +114,30 @@ export default function Footer() {
             </ul>
           </nav>
         </div>
+
+        <section
+          aria-labelledby="kok-contact-title"
+          className="flex flex-wrap items-center justify-between gap-x-7 gap-y-4 border-t border-ivory/20 pt-6 pb-7"
+        >
+          <div>
+            <h2 id="kok-contact-title" className="font-text text-[28px] leading-[1.15] text-ivory">
+              Bize Ulaşın
+            </h2>
+            <p className="mt-2 font-text text-base leading-normal text-ivory/80">
+              Sorularınızı ve iş birliği önerilerinizi Instagram’dan bize iletebilirsiniz.
+            </p>
+          </div>
+          <a
+            href={instagramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Instagram’da @kok.fanzin (yeni sekmede açılır)"
+            className="inline-flex min-h-11 w-full items-center justify-between gap-2.5 border border-kok-light px-4 py-2.5 text-sm font-bold text-kok-light transition-colors duration-150 hover:border-ivory hover:bg-ivory hover:text-jet min-[461px]:w-auto"
+          >
+            <span>@kok.fanzin</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </section>
 
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-ivory/20 py-5 text-[13px] text-ivory/80">
           <p className="m-0">© {new Date().getFullYear()} Kök Fanzin. Tüm hakları saklıdır.</p>
