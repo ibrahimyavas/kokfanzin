@@ -124,7 +124,7 @@ export default function Footer() {
               Bize Ulaşın
             </h2>
             <p className="mt-2 font-text text-base leading-normal text-ivory/80">
-              Sorularınızı ve iş birliği önerilerinizi Instagram’dan bize iletebilirsiniz.
+              Sorularınızı Instagram’dan bize iletebilirsiniz.
             </p>
           </div>
           <a
