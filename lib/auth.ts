@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "./db";
 
-export type AdminSession = { adminId?: string; email?: string };
+export type AdminSession = { adminId?: string; sessionVersion?: number };
 export type Role = "ADMIN" | "EDITOR" | "AUTHOR";
 
 export const ROLE_TR: Record<Role, string> = { ADMIN: "Admin", EDITOR: "Editör", AUTHOR: "Yazar" };
@@ -49,19 +49,27 @@ export async function getSession() {
   return getIronSession<AdminSession>(await cookies(), sessionOptions);
 }
 
-/** Oturumdaki kullanıcıyı veritabanından okur; pasifleştirilmiş hesaplar oturum açık olsa da girer. */
+/** Etkin hesabı ve oturum sürümünü her istekte doğrular. */
 export const currentUser = cache(async () => {
+  if (!(await cookies()).has(sessionOptions.cookieName)) return null;
   const s = await getSession();
-  if (!s.adminId) return null;
+  if (!s.adminId || s.sessionVersion === undefined) return null;
   const u = await db.adminUser.findUnique({
     where: { id: s.adminId },
-    select: { id: true, email: true, name: true, role: true, active: true, authorId: true, mustChangePassword: true },
+    select: { id: true, email: true, name: true, role: true, active: true, authorId: true, mustChangePassword: true, sessionVersion: true },
   });
-  if (!u || !u.active) return null;
+  if (!u?.active || u.sessionVersion !== s.sessionVersion) return null;
   return { ...u, adminId: u.id };
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+
+export async function apiAdmin(perm?: Perm) {
+  const user = await currentUser();
+  if (!user) return { status: 401 } as const;
+  if (user.mustChangePassword || (perm && !can(user.role, perm))) return { status: 403 } as const;
+  return { user } as const;
+}
 
 /**
  * Panel sayfaları ve sunucu işlemleri için giriş + yetki denetimi.

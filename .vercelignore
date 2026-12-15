@@ -5,6 +5,7 @@ node_modules
 !.env.example
 .claude
 public/uploads
+.private-uploads/
 public/pdf.min.mjs
 public/pdf.worker.min.mjs
 *.tsbuildinfo

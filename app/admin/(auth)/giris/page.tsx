@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { login, type FormState } from "@/app/admin/actions";
+import { useActionState, useEffect } from "react";
+import { login, type AuthFormState } from "@/app/admin/actions";
 import { FormMessage, inputCls, SubmitButton } from "@/components/admin/ui";
 import Logo from "@/components/Logo";
 
 export default function LoginPage() {
-  const [state, action] = useActionState<FormState, FormData>(login, null);
+  const [state, action] = useActionState<AuthFormState, FormData>(login, null);
+  const destination = state?.destination;
+  useEffect(() => {
+    if (destination) window.location.replace(destination);
+  }, [destination]);
   return (
     <div className="flex min-h-screen items-center justify-center bg-jet px-4">
       <form action={action} className="grid w-full max-w-sm gap-4 border border-ivory bg-ivory p-6">

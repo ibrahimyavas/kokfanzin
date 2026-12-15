@@ -145,10 +145,19 @@ model AdminUser {
   role               Role      @default(ADMIN)
   active             Boolean   @default(true)
   mustChangePassword Boolean   @default(false)
+  sessionVersion     Int       @default(0)
   authorId           String?   @unique
   author             Author?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
   lastLoginAt        DateTime?
   createdAt          DateTime  @default(now())
+}
+
+model RateLimit {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 enum FeaturedType {
@@ -179,6 +188,15 @@ model Subscriber {
   unsubscribedAt DateTime?
   createdAt      DateTime  @default(now())
   deliveries     Delivery[]
+}
+
+model SubscriptionRequest {
+  email     String   @id
+  tokenHash String   @unique
+  source    String?
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 enum CampaignStatus {

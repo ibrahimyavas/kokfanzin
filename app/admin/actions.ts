@@ -3,35 +3,49 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { articlePublicationState, issueIsPublished, parseIstanbulDateTime } from "@/lib/article-publication";
 import { ACCOUNT_DOMAIN, can, getSession, requireAdmin, type Role } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { canAttachPdf } from "@/lib/pdf-storage";
 import { publishedIssueWhere, refreshSearchText } from "@/lib/queries";
+import { requestIp, takeRateLimit } from "@/lib/rate-limit";
 import { cleanHtml } from "@/lib/sanitize";
 import { hasVisibleText, plainTextToHtml, readingMinutes, slugify, stripHtml } from "@/lib/text";
 
 export type FormState = { ok: boolean; message: string } | null;
+export type AuthFormState = ({ ok: boolean; message: string; destination?: "/admin" | "/admin/yazilar" | "/admin/hesap?ilk=1" }) | null;
 
 /* ---------- Oturum ---------- */
 
-export async function login(_prev: FormState, form: FormData): Promise<FormState> {
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
-  const password = String(form.get("password") ?? "");
-  const user = await db.adminUser.findUnique({ where: { email } });
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-    await new Promise((r) => setTimeout(r, 600));
-    return { ok: false, message: "E-posta ya da şifre hatalı." };
+const DUMMY_PASSWORD_HASH = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxkO0h4zC.zdLPS9mxMn/8jDw9G";
+
+export async function login(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
+  const email = z.string().trim().toLowerCase().email().max(254).safeParse(form.get("email"));
+  const password = z.string().min(1).max(1024).safeParse(form.get("password"));
+  const invalid = { ok: false, message: "E-posta ya da şifre hatalı." };
+  if (!email.success || !password.success) return invalid;
+  const ip = requestIp(await headers());
+  const windowMs = 15 * 60_000;
+  if (!(await takeRateLimit("login-ip", ip, 40, windowMs)) || !(await takeRateLimit("login-account", email.data, 15, windowMs))) {
+    return { ok: false, message: "Çok fazla giriş denemesi yapıldı. Biraz sonra tekrar deneyin." };
   }
-  if (!user.active) return { ok: false, message: "Bu hesap kapatılmış. Bir yöneticiyle görüşün." };
-  await db.adminUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  const user = await db.adminUser.findUnique({ where: { email: email.data } });
+  const matches = await bcrypt.compare(password.data, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  if (!user?.active || !matches) return invalid;
+  const updated = await db.adminUser.updateMany({
+    where: { id: user.id, active: true, sessionVersion: user.sessionVersion },
+    data: { lastLoginAt: new Date() },
+  });
+  if (!updated.count) return invalid;
   const s = await getSession();
   s.adminId = user.id;
-  s.email = user.email;
+  s.sessionVersion = user.sessionVersion;
   await s.save();
-  if (user.mustChangePassword) redirect("/admin/hesap?ilk=1");
-  redirect(user.role === "AUTHOR" ? "/admin/yazilar" : "/admin");
+  const destination = user.mustChangePassword ? "/admin/hesap?ilk=1" : user.role === "AUTHOR" ? "/admin/yazilar" : "/admin";
+  return { ok: true, message: "Giriş yapıldı.", destination };
 }
 
 export async function logout() {
@@ -40,16 +54,29 @@ export async function logout() {
   redirect("/admin/giris");
 }
 
-export async function changePassword(_prev: FormState, form: FormData): Promise<FormState> {
+export async function changePassword(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
   const s = await requireAdmin(undefined, { allowPasswordChange: true });
   const current = String(form.get("current") ?? "");
   const next = String(form.get("next") ?? "");
   if (next.length < 10) return { ok: false, message: "Yeni şifre en az 10 karakter olmalı." };
+  if (bcrypt.truncates(next)) return { ok: false, message: "Yeni şifre 72 bayttan uzun olamaz." };
+  if (!(await takeRateLimit("password-change", s.adminId, 8, 15 * 60_000))) {
+    return { ok: false, message: "Çok fazla deneme yapıldı. Biraz sonra tekrar deneyin." };
+  }
   const user = await db.adminUser.findUnique({ where: { id: s.adminId } });
-  if (!user || !(await bcrypt.compare(current, user.passwordHash))) return { ok: false, message: "Mevcut şifre hatalı." };
+  if (!user || current.length > 1024 || !(await bcrypt.compare(current, user.passwordHash))) return { ok: false, message: "Mevcut şifre hatalı." };
   if (await bcrypt.compare(next, user.passwordHash)) return { ok: false, message: "Yeni şifre eskisiyle aynı olamaz." };
-  await db.adminUser.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 12), mustChangePassword: false } });
-  if (user.mustChangePassword) redirect(user.role === "AUTHOR" ? "/admin/yazilar" : "/admin");
+  const updated = await db.adminUser.updateMany({
+    where: { id: user.id, active: true, sessionVersion: s.sessionVersion },
+    data: { passwordHash: await bcrypt.hash(next, 12), mustChangePassword: false, sessionVersion: { increment: 1 } },
+  });
+  if (!updated.count) return { ok: false, message: "Oturum değişti. Lütfen tekrar giriş yapın." };
+  const session = await getSession();
+  session.sessionVersion = s.sessionVersion + 1;
+  await session.save();
+  if (user.mustChangePassword) {
+    return { ok: true, message: "Şifre güncellendi.", destination: user.role === "AUTHOR" ? "/admin/yazilar" : "/admin" };
+  }
   return { ok: true, message: "Şifre güncellendi." };
 }
 
@@ -150,7 +177,7 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     ? await db.article.findUnique({
         where: { id },
         select: {
-          status: true, publishedAt: true, updatedAt: true, position: true, issueId: true, publishWithIssue: true,
+          status: true, publishedAt: true, updatedAt: true, position: true, issueId: true, publishWithIssue: true, pdfUrl: true,
           authors: { select: { authorId: true } }, submission: { select: { status: true } },
         },
       })
@@ -177,6 +204,9 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
 
   if (format === "PHOTO" && images.length === 0) return { ok: false, message: "Fotoğraf yazısı için en az bir fotoğraf yükleyin." };
   if (format === "PDF" && !pdfUrl) return { ok: false, message: "PDF yazısı için bir PDF yükleyin." };
+  if (format === "PDF" && pdfUrl && !(await canAttachPdf(pdfUrl, me, existing?.pdfUrl))) {
+    return { ok: false, message: "PDF dosyası açılamadı. Dosyayı yeniden yükleyin." };
+  }
   if (format === "TEXT" && !hasVisibleText(stripHtml(content))) return { ok: false, message: "Metin alanına okunabilir bir metin girin." };
   if (authorIds.length === 0) return { ok: false, message: "En az bir yazar seçin." };
 
@@ -286,7 +316,7 @@ async function createIssuePdf(tx: Prisma.TransactionClient, form: FormData, draf
 export type IssueIntent = "save" | "publish" | "withdraw";
 
 export async function saveIssue(intent: IssueIntent, _prev: FormState, form: FormData): Promise<FormState> {
-  await requireAdmin("issues");
+  const me = await requireAdmin("issues");
   const id = str(form, "id");
   const title = str(form, "title");
   const rawNumber = str(form, "number");
@@ -302,6 +332,12 @@ export async function saveIssue(intent: IssueIntent, _prev: FormState, form: For
   const selected = [...new Set(form.getAll("contents").map(String))];
   if (selected.some((key) => !/^(article|move|submission|pdf):[^:]+$/.test(key))) {
     return { ok: false, message: "Seçilen yazılar okunamadı. Sayfayı yenileyip tekrar deneyin." };
+  }
+  for (const key of selected.filter((entry) => entry.startsWith("pdf:"))) {
+    const url = str(form, `pdfUrl:${key.slice(4)}`);
+    if (url && !(await canAttachPdf(url, me))) {
+      return { ok: false, message: "PDF dosyası açılamadı. Dosyayı yeniden yükleyin." };
+    }
   }
 
   let issue;
@@ -768,7 +804,7 @@ export async function resetUserPassword(_prev: UserFormState, form: FormData): P
   const u = await db.adminUser.findUnique({ where: { id } });
   if (!u) return { ok: false, message: "Kullanıcı bulunamadı." };
   const pass = tempPassword();
-  await db.adminUser.update({ where: { id }, data: { passwordHash: await bcrypt.hash(pass, 12), mustChangePassword: true } });
+  await db.adminUser.update({ where: { id }, data: { passwordHash: await bcrypt.hash(pass, 12), mustChangePassword: true, sessionVersion: { increment: 1 } } });
   return { ok: true, message: "Yeni geçici şifre oluşturuldu.", tempPassword: pass, email: u.email };
 }
 
@@ -790,7 +826,10 @@ export async function updateUser(_prev: UserFormState, form: FormData): Promise<
     const author = await db.author.create({ data: { name: name ?? u.name ?? u.email, slug: await uniqueSlug("author", name ?? u.name ?? u.email) } });
     authorId = author.id;
   }
-  await db.adminUser.update({ where: { id }, data: { role, active, name: name ?? u.name, authorId } });
+  await db.adminUser.update({
+    where: { id },
+    data: { role, active, name: name ?? u.name, authorId, ...(!active ? { sessionVersion: { increment: 1 } } : {}) },
+  });
   revalidatePath("/admin/kullanicilar");
   return { ok: true, message: "Güncellendi." };
 }

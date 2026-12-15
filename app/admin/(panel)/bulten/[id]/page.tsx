@@ -4,7 +4,7 @@ import { deleteCampaign } from "@/app/admin/actions";
 import CampaignEditor from "@/components/admin/CampaignEditor";
 import { ConfirmDelete } from "@/components/admin/ConfirmDelete";
 import { CAMPAIGN_STATUS_TR } from "@/components/admin/styles";
-import { requireAdmin } from "@/lib/auth";
+import { can, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mailConfig } from "@/lib/newsletter";
 import { formatDate } from "@/lib/text";
@@ -18,7 +18,9 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const [c, activeCount, deliveries] = await Promise.all([
     db.campaign.findUnique({ where: { id } }),
     db.subscriber.count({ where: { unsubscribedAt: null } }),
-    db.delivery.findMany({ where: { campaignId: id }, orderBy: [{ status: "asc" }, { createdAt: "asc" }], take: 1000 }),
+    can(session.role, "subscribers")
+      ? db.delivery.findMany({ where: { campaignId: id }, orderBy: [{ status: "asc" }, { createdAt: "asc" }], take: 1000 })
+      : [],
   ]);
   if (!c) notFound();
 

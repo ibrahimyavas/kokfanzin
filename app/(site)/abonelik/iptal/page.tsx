@@ -10,7 +10,12 @@ async function unsubscribe(form: FormData) {
   "use server";
   const token = String(form.get("t") ?? "");
   if (!token) return;
-  await db.subscriber.updateMany({ where: { token, unsubscribedAt: null }, data: { unsubscribedAt: new Date() } });
+  await db.$transaction(async (tx) => {
+    const subscriber = await tx.subscriber.findUnique({ where: { token }, select: { email: true } });
+    if (!subscriber) return;
+    await tx.subscriptionRequest.deleteMany({ where: { email: subscriber.email } });
+    await tx.subscriber.updateMany({ where: { token, unsubscribedAt: null }, data: { unsubscribedAt: new Date() } });
+  });
   revalidatePath("/abonelik/iptal");
 }
 
