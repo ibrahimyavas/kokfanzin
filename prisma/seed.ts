@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import crypto from "node:crypto";
+import { isWeakPasswordPlaceholder } from "../lib/security";
 import { fold, readingMinutes } from "../lib/text";
 
 const db = new PrismaClient();
@@ -50,9 +51,22 @@ async function main() {
   const isProd = Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
   const password = process.env.SEED_ADMIN_PASSWORD ?? (isProd ? undefined : "kok-admin-2026");
   if (password) {
-    await db.adminUser.upsert({ where: { email }, update: {}, create: { email, passwordHash: await bcrypt.hash(password, 12) } });
+    if (isProd && (password.length < 10 || isWeakPasswordPlaceholder(password))) {
+      console.warn("SEED_ADMIN_PASSWORD üretimde en az 10 karakter ve örnek değerden farklı olmalıdır; admin hesabı oluşturulmadı.");
+    } else {
+      await db.adminUser.upsert({
+        where: { email },
+        update: {},
+        create: { email, passwordHash: await bcrypt.hash(password, 12), mustChangePassword: isProd },
+      });
+    }
   } else {
     console.warn("SEED_ADMIN_PASSWORD tanımlı değil; admin hesabı oluşturulmadı.");
+  }
+
+  if (isProd && process.env.ALLOW_SAMPLE_SEED !== "1") {
+    console.log("Üretim ortamında örnek içerik atlandı (eklemek için ALLOW_SAMPLE_SEED=1).");
+    return;
   }
 
   if (await db.article.count()) {

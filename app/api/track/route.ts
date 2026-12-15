@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { publishedArticleWhere, publishedIssueWhere } from "@/lib/queries";
 import { requestIp, takeRateLimit } from "@/lib/rate-limit";
+import { getVisitorSalt } from "@/lib/security";
 
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse/i;
 const STATIC_PATHS = new Set(["/", "/arsiv", "/sayilar", "/yazarlar"]);
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
 
   const now = new Date();
   const day = now.toISOString().slice(0, 10);
-  const visitorHash = createHmac("sha256", process.env.VISITOR_SALT || process.env.SESSION_SECRET || "local")
+  const visitorHash = createHmac("sha256", getVisitorSalt())
     .update(`${ip}|${ua}|${day}`)
     .digest("hex")
     .slice(0, 32);

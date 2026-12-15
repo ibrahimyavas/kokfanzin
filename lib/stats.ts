@@ -2,11 +2,13 @@
 import { db } from "./db";
 
 export type Range = 7 | 30 | 90 | 365;
+const ALLOWED_RANGES = new Set<number>([7, 30, 90, 365]);
 
 export async function getStats(days: Range) {
-  const since = new Date(Date.now() - days * 86_400_000);
-  const prevSince = new Date(since.getTime() - days * 86_400_000);
-  const bucket = days > 90 ? "week" : "day";
+  const safeDays: Range = ALLOWED_RANGES.has(days) ? days : 30;
+  const since = new Date(Date.now() - safeDays * 86_400_000);
+  const prevSince = new Date(since.getTime() - safeDays * 86_400_000);
+  const bucket: "week" | "day" = safeDays > 90 ? "week" : "day";
 
   const [totals, prevTotals, series, topArticles, byIssue, byAuthor, referrers, byFormat, allTime, subs] = await Promise.all([
     db.$queryRaw<{ views: bigint; visitors: bigint }[]>`

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "./db";
+import { getSessionSecret } from "./security";
 
 export type AdminSession = { adminId?: string; sessionVersion?: number };
 export type Role = "ADMIN" | "EDITOR" | "AUTHOR";
@@ -34,24 +35,28 @@ export const can = (role: Role, perm: Perm) => (PERMS[perm] as readonly Role[]).
 /** Hesapların açılabileceği alan adı (ör. editor@kokfanzin.com) */
 export const ACCOUNT_DOMAIN = (process.env.ACCOUNT_EMAIL_DOMAIN || "kokfanzin.com").toLowerCase();
 
-export const sessionOptions: SessionOptions = {
-  password: process.env.SESSION_SECRET ?? "",
-  cookieName: "kok_admin",
-  cookieOptions: {
-    secure: process.env.NODE_ENV === "production",
-    httpOnly: true,
-    sameSite: "lax",
-    maxAge: 60 * 60 * 24 * 7,
-  },
-};
+const SESSION_COOKIE_NAME = "kok_admin";
+
+function getSessionOptions(): SessionOptions {
+  return {
+    password: getSessionSecret(),
+    cookieName: SESSION_COOKIE_NAME,
+    cookieOptions: {
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 7,
+    },
+  };
+}
 
 export async function getSession() {
-  return getIronSession<AdminSession>(await cookies(), sessionOptions);
+  return getIronSession<AdminSession>(await cookies(), getSessionOptions());
 }
 
 /** Etkin hesabı ve oturum sürümünü her istekte doğrular. */
 export const currentUser = cache(async () => {
-  if (!(await cookies()).has(sessionOptions.cookieName)) return null;
+  if (!(await cookies()).has(SESSION_COOKIE_NAME)) return null;
   const s = await getSession();
   if (!s.adminId || s.sessionVersion === undefined) return null;
   const u = await db.adminUser.findUnique({

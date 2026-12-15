@@ -4,6 +4,14 @@ import { saveLocalPdf } from "@/lib/pdf-storage";
 import { takeRateLimit } from "@/lib/rate-limit";
 import { saveImage } from "@/lib/upload";
 
+const SAFE_UPLOAD_ERRORS = new Set([
+  "Dosya 15 MB sınırını aşıyor.",
+  "Geçerli bir görsel yükleyin.",
+  "Görsel depolaması yapılandırılmamış.",
+  "Geçerli ve en fazla 60 MB boyutunda bir PDF yükleyin.",
+  "Özel PDF yükleme yolunu kullanın.",
+]);
+
 export const runtime = "nodejs";
 
 /** Admin dosya yükleme: fotoğraf ya da PDF. Yanıt: { url } */
@@ -27,6 +35,10 @@ export async function POST(req: NextRequest) {
     const url = kind === "pdf" ? await saveLocalPdf(file, auth.user.id) : await saveImage(file);
     return NextResponse.json({ url });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Yükleme hatası" }, { status: 400 });
+    if (e instanceof Error && SAFE_UPLOAD_ERRORS.has(e.message)) {
+      return NextResponse.json({ error: e.message }, { status: 400 });
+    }
+    console.error("Dosya yükleme hatası:", e);
+    return NextResponse.json({ error: "Yükleme başarısız." }, { status: 500 });
   }
 }

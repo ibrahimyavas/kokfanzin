@@ -8,7 +8,8 @@ export function cleanHtml(html: string): string {
     ],
     allowedAttributes: { a: ["href", "title", "target", "rel"], img: ["src", "alt", "title"] },
     allowedSchemes: ["http", "https", "mailto"],
-    allowedSchemesByTag: { img: ["http", "https", "data"] },
+    allowedSchemesByTag: { img: ["http", "https"] },
+    allowProtocolRelative: false,
     transformTags: { a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer" }) },
   });
 }

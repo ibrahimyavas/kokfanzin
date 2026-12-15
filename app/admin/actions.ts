@@ -13,6 +13,7 @@ import { canAttachPdf } from "@/lib/pdf-storage";
 import { publishedIssueWhere, refreshSearchText } from "@/lib/queries";
 import { requestIp, takeRateLimit } from "@/lib/rate-limit";
 import { cleanHtml } from "@/lib/sanitize";
+import { sanitizeHttpUrl, sanitizeMediaUrl, stripHeaderNewlines } from "@/lib/security";
 import { hasVisibleText, plainTextToHtml, readingMinutes, slugify, stripHtml } from "@/lib/text";
 
 export type FormState = { ok: boolean; message: string } | null;
@@ -50,6 +51,12 @@ export async function login(_prev: AuthFormState, form: FormData): Promise<AuthF
 
 export async function logout() {
   const s = await getSession();
+  if (s.adminId) {
+    await db.adminUser.updateMany({
+      where: { id: s.adminId },
+      data: { sessionVersion: { increment: 1 } },
+    }).catch(() => undefined);
+  }
   s.destroy();
   redirect("/admin/giris");
 }
@@ -177,8 +184,8 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     ? await db.article.findUnique({
         where: { id },
         select: {
-          status: true, publishedAt: true, updatedAt: true, position: true, issueId: true, publishWithIssue: true, pdfUrl: true,
-          authors: { select: { authorId: true } }, submission: { select: { status: true } },
+          status: true, publishedAt: true, updatedAt: true, position: true, issueId: true, publishWithIssue: true, pdfUrl: true, coverImage: true, images: true,
+          authors: { select: { authorId: true }, orderBy: { order: "asc" } }, submission: { select: { status: true } },
         },
       })
     : null;
@@ -195,12 +202,36 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
   }
   if (id && !existing) return { ok: false, message: "Yazı bulunamadı." };
 
-  const content = cleanHtml(String(form.get("content") ?? ""));
-  const images = form.getAll("images").map(String).filter(Boolean);
-  const imageCaptions = form.getAll("imageCaptions").map(String);
+  const rawContent = String(form.get("content") ?? "");
+  if (rawContent.length > 300_000) return { ok: false, message: "Metin çok uzun." };
+  const content = cleanHtml(rawContent);
+
+  const rawExcerpt = str(form, "excerpt");
+  if (rawExcerpt && rawExcerpt.length > 1000) return { ok: false, message: "Özet en fazla 1000 karakter olabilir." };
+  const rawSlug = str(form, "slug");
+  if (rawSlug && rawSlug.length > 120) return { ok: false, message: "Adres (slug) en fazla 120 karakter olabilir." };
+
+  const rawCoverImage = str(form, "coverImage");
+  const coverImage = rawCoverImage ? sanitizeMediaUrl(rawCoverImage, { previous: existing?.coverImage }) : null;
+  if (rawCoverImage && !coverImage) return { ok: false, message: "Geçersiz kapak görseli adresi." };
+
+  const rawImages = form.getAll("images").map(String).filter(Boolean);
+  if (rawImages.length > 80) return { ok: false, message: "Bir yazıda en fazla 80 fotoğraf olabilir." };
+  const existingImages = new Set(existing?.images ?? []);
+  const images: string[] = [];
+  for (const rawImg of rawImages) {
+    const safeImg = sanitizeMediaUrl(rawImg, { previous: existingImages.has(rawImg) ? rawImg : null });
+    if (!safeImg) return { ok: false, message: "Geçersiz fotoğraf adresi." };
+    images.push(safeImg);
+  }
+  const imageCaptions = form.getAll("imageCaptions").map((v) => String(v).slice(0, 500));
   const pdfUrl = str(form, "pdfUrl");
-  const authorIds = form.getAll("authorIds").map(String).filter(Boolean);
-  if (isAuthor && me.authorId && !authorIds.includes(me.authorId)) authorIds.unshift(me.authorId);
+
+  const requestedAuthorIds = [...new Set(form.getAll("authorIds").map(String).filter(Boolean))];
+  const authorIds = isAuthor
+    ? (existing ? existing.authors.map((a) => a.authorId) : me.authorId ? [me.authorId] : [])
+    : requestedAuthorIds;
+  if (authorIds.length > 20) return { ok: false, message: "En fazla 20 yazar seçilebilir." };
 
   if (format === "PHOTO" && images.length === 0) return { ok: false, message: "Fotoğraf yazısı için en az bir fotoğraf yükleyin." };
   if (format === "PDF" && !pdfUrl) return { ok: false, message: "PDF yazısı için bir PDF yükleyin." };
@@ -209,6 +240,8 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
   }
   if (format === "TEXT" && !hasVisibleText(stripHtml(content))) return { ok: false, message: "Metin alanına okunabilir bir metin girin." };
   if (authorIds.length === 0) return { ok: false, message: "En az bir yazar seçin." };
+
+  const tags = (str(form, "tags") ?? "").split(",").map((t) => t.trim().slice(0, 60)).filter(Boolean).slice(0, 30);
 
   const now = new Date();
   let publishedAt = existing?.publishedAt ?? null;
@@ -227,22 +260,27 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     return { ok: false, message: "Yayımlamadan önce reddedilen gönderiyi yeniden değerlendirin." };
   }
 
+  const parsedPos = Number(str(form, "position") ?? 0);
+  const safePos = Number.isInteger(parsedPos) && parsedPos >= 0 && parsedPos <= 100000 ? parsedPos : 0;
+  const issueId = isAuthor || existing?.publishWithIssue ? (existing?.issueId ?? null) : str(form, "issueId");
+  const position = isAuthor || existing?.publishWithIssue ? (existing?.position ?? 0) : safePos;
+
   const data = {
     title,
-    slug: await uniqueSlug("article", str(form, "slug") ?? title, id ?? undefined),
-    excerpt: str(form, "excerpt"),
+    slug: await uniqueSlug("article", rawSlug ?? title, id ?? undefined),
+    excerpt: rawExcerpt,
     format,
     content,
     images: format === "PHOTO" ? images : [],
     imageCaptions: format === "PHOTO" ? images.map((_, i) => imageCaptions[i] ?? "") : [],
     pdfUrl: format === "PDF" ? pdfUrl : null,
-    coverImage: str(form, "coverImage"),
-    tags: (str(form, "tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
+    coverImage,
+    tags,
     status: savedStatus,
     publishedAt,
-    position: existing?.publishWithIssue ? existing.position : Number(str(form, "position") ?? 0) || 0,
+    position,
     readingMinutes: format === "TEXT" ? readingMinutes(content) : format === "PHOTO" ? Math.max(1, Math.round(images.length / 4)) : 1,
-    issueId: existing?.publishWithIssue ? existing.issueId : str(form, "issueId"),
+    issueId,
   };
 
   let article;
@@ -250,6 +288,12 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
     article = await editorialTransaction(async (tx) => {
       if (id && existing && !await tx.article.findFirst({ where: { id, updatedAt: existing.updatedAt }, select: { id: true } })) {
         throw new PublicationError("Yazı değişti. Sayfayı yenileyip tekrar deneyin.");
+      }
+      if (await tx.author.count({ where: { id: { in: authorIds } } }) !== authorIds.length) {
+        throw new PublicationError("Seçilen yazarlardan biri bulunamadı.");
+      }
+      if (data.issueId && !await tx.issue.findUnique({ where: { id: data.issueId }, select: { id: true } })) {
+        throw new PublicationError("Seçilen sayı bulunamadı.");
       }
       const saved = id
         ? await tx.article.update({ where: { id }, data })
@@ -277,12 +321,17 @@ export async function saveArticle(_prev: FormState, form: FormData): Promise<For
 
 export async function deleteArticle(form: FormData) {
   const me = await requireAdmin();
-  const id = String(form.get("id"));
+  const id = str(form, "id");
+  if (!id) redirect("/admin/yazilar");
   if (!can(me.role, "allArticles")) {
-    const a = await db.article.findUnique({ where: { id }, include: { authors: true } });
-    if (!a || a.status !== "DRAFT" || !a.authors.some((x) => x.authorId === me.authorId)) redirect("/admin/yazilar?yetki=yok");
+    if (!me.authorId) redirect("/admin/yazilar?yetki=yok");
+    const deleted = await db.article.deleteMany({
+      where: { id, status: "DRAFT", authors: { some: { authorId: me.authorId } } },
+    });
+    if (!deleted.count) redirect("/admin/yazilar?yetki=yok");
+  } else {
+    await db.article.deleteMany({ where: { id } });
   }
-  await db.article.delete({ where: { id } });
   revalidateSite();
   redirect("/admin/yazilar");
 }
@@ -319,10 +368,15 @@ export async function saveIssue(intent: IssueIntent, _prev: FormState, form: For
   const me = await requireAdmin("issues");
   const id = str(form, "id");
   const title = str(form, "title");
+  const description = str(form, "description");
+  const rawCoverImage = str(form, "coverImage");
   const rawNumber = str(form, "number");
   const number = Number(rawNumber);
-  if (!title || !rawNumber || !Number.isInteger(number) || number < 0 || number > 2147483647) {
+  if (!title || title.length > 300 || !rawNumber || !Number.isInteger(number) || number < 0 || number > 2147483647) {
     return { ok: false, message: "Geçerli bir sayı numarası ve başlık girin." };
+  }
+  if (description && description.length > 4000) {
+    return { ok: false, message: "Açıklama en fazla 4000 karakter olabilir." };
   }
   const publish = intent === "publish";
   const withdraw = intent === "withdraw";
@@ -354,12 +408,16 @@ export async function saveIssue(intent: IssueIntent, _prev: FormState, form: For
       const live = current ? issueIsPublished(current, now) : false;
       const releaseAt = live ? now : dateAt ?? now;
       const status = withdraw ? "DRAFT" : publish ? "PUBLISHED" : current?.status ?? "DRAFT";
+      const coverImage = rawCoverImage ? sanitizeMediaUrl(rawCoverImage, { previous: current?.coverImage }) : null;
+      if (rawCoverImage && !coverImage) {
+        throw new PublicationError("Geçersiz kapak görseli adresi.");
+      }
       const data = {
         number,
         title,
         slug: await uniqueSlug("issue", `sayi-${number}-${title}`, id ?? undefined, tx),
-        description: str(form, "description"),
-        coverImage: str(form, "coverImage"),
+        description,
+        coverImage,
         status,
         publishedAt: publish ? (live ? current?.publishedAt ?? now : releaseAt)
           : current?.status === "PUBLISHED" && !withdraw ? current.publishedAt : dateAt,
@@ -524,8 +582,15 @@ export async function saveAuthor(_prev: FormState, form: FormData): Promise<Form
   await requireAdmin("authors");
   const id = str(form, "id");
   const name = str(form, "name");
-  if (!name) return { ok: false, message: "İsim gerekli." };
-  const fields = { bio: str(form, "bio"), photo: str(form, "photo") };
+  if (!name || name.length > 200) return { ok: false, message: "Geçerli bir isim girin." };
+  const bio = str(form, "bio");
+  if (bio && bio.length > 4000) return { ok: false, message: "Biyografi en fazla 4000 karakter olabilir." };
+  const existing = id ? await db.author.findUnique({ where: { id }, select: { photo: true } }) : null;
+  if (id && !existing) return { ok: false, message: "Yazar bulunamadı." };
+  const rawPhoto = str(form, "photo");
+  const photo = rawPhoto ? sanitizeMediaUrl(rawPhoto, { previous: existing?.photo }) : null;
+  if (rawPhoto && !photo) return { ok: false, message: "Geçersiz fotoğraf adresi." };
+  const fields = { bio, photo };
   const author = id
     ? await db.author.update({ where: { id }, data: { name, slug: await uniqueSlug("author", name, id), ...fields } })
     : await createAuthorProfile(name, fields);
@@ -538,7 +603,8 @@ export async function saveAuthor(_prev: FormState, form: FormData): Promise<Form
 
 export async function deleteAuthor(form: FormData) {
   await requireAdmin("authors");
-  await db.author.delete({ where: { id: String(form.get("id")) } });
+  const id = str(form, "id");
+  if (id) await db.author.deleteMany({ where: { id } });
   revalidateSite();
   redirect("/admin/yazarlar");
 }
@@ -641,7 +707,8 @@ async function submissionToArticle(tx: Prisma.TransactionClient, submissionId: s
 
 export async function deleteSubmission(form: FormData) {
   await requireAdmin("submissions");
-  await db.submission.delete({ where: { id: String(form.get("id")) } });
+  const id = str(form, "id");
+  if (id) await db.submission.deleteMany({ where: { id } });
   revalidatePath("/admin/gonderiler");
 }
 
@@ -660,14 +727,21 @@ export async function saveHomeSettings(_prev: FormState, form: FormData): Promis
   const countdownAt = clear ? null : date(form, "countdownAt");
   if (countdownAt && Number.isNaN(countdownAt.getTime())) return { ok: false, message: "Geri sayım tarihi geçersiz." };
 
+  const featuredLabel = str(form, "featuredLabel");
+  const countdownTitle = clear ? null : str(form, "countdownTitle");
+  const countdownText = clear ? null : str(form, "countdownText");
+  if ((featuredLabel && featuredLabel.length > 120) || (countdownTitle && countdownTitle.length > 200) || (countdownText && countdownText.length > 1000)) {
+    return { ok: false, message: "Ana sayfa metin alanları izin verilen uzunluğu aşıyor." };
+  }
+
   const data = {
     featuredType: featuredType as "AUTO" | "ISSUE" | "ARTICLE",
     featuredIssueId,
     featuredArticleId,
-    featuredLabel: str(form, "featuredLabel"),
+    featuredLabel,
     countdownAt,
-    countdownTitle: clear ? null : str(form, "countdownTitle"),
-    countdownText: clear ? null : str(form, "countdownText"),
+    countdownTitle,
+    countdownText,
   };
   await db.siteSettings.upsert({ where: { id: "site" }, update: data, create: { id: "site", ...data } });
   revalidateSite();
@@ -694,45 +768,63 @@ export async function createCampaign() {
   redirect(`/admin/bulten/${c.id}`);
 }
 
+function safeCampaignError(error: unknown): string {
+  if (error instanceof Error && (error.message.startsWith("Eksik ayar:") || error.message.startsWith("Bu bülten zaten"))) {
+    return error.message;
+  }
+  console.error("Bülten gönderim hatası:", error);
+  return "Gönderilemedi. E-posta servisi ayarlarını kontrol edip tekrar deneyin.";
+}
+
 export async function saveCampaign(_prev: FormState, form: FormData): Promise<FormState> {
   await requireAdmin("newsletter");
-  const id = String(form.get("id"));
+  const id = str(form, "id");
+  if (!id) return { ok: false, message: "Bülten bulunamadı." };
   const c = await db.campaign.findUnique({ where: { id } });
   if (!c) return { ok: false, message: "Bülten bulunamadı." };
   if (c.status !== "DRAFT") return { ok: false, message: "Gönderilmiş bülten düzenlenemez." };
-  const subject = str(form, "subject");
+  const rawSubject = str(form, "subject");
+  const subject = rawSubject ? stripHeaderNewlines(rawSubject, 240) : "";
   if (!subject) return { ok: false, message: "Konu satırı gerekli." };
-  const ctaUrl = str(form, "ctaUrl");
-  if (ctaUrl && !/^https?:\/\//.test(ctaUrl)) return { ok: false, message: "Bağlantı http:// ya da https:// ile başlamalı." };
+  const rawPreheader = str(form, "preheader");
+  const preheader = rawPreheader ? stripHeaderNewlines(rawPreheader, 300) : null;
+  const body = String(form.get("body") ?? "");
+  if (body.length > 50_000) return { ok: false, message: "Bülten metni çok uzun." };
+  const rawCtaLabel = str(form, "ctaLabel");
+  if (rawCtaLabel && rawCtaLabel.length > 80) return { ok: false, message: "Düğme yazısı en fazla 80 karakter olabilir." };
+  const rawCtaUrl = str(form, "ctaUrl");
+  const ctaUrl = rawCtaUrl ? sanitizeHttpUrl(rawCtaUrl) : null;
+  if (rawCtaUrl && !ctaUrl) return { ok: false, message: "Geçerli bir http:// ya da https:// bağlantısı girin." };
   await db.campaign.update({
     where: { id },
-    data: { subject, preheader: str(form, "preheader"), body: String(form.get("body") ?? ""), ctaLabel: str(form, "ctaLabel"), ctaUrl },
+    data: { subject, preheader, body, ctaLabel: rawCtaLabel, ctaUrl },
   });
   return { ok: true, message: "Taslak kaydedildi." };
 }
 
 export async function deleteCampaign(form: FormData) {
   await requireAdmin("newsletter");
-  await db.campaign.deleteMany({ where: { id: String(form.get("id")), status: "DRAFT" } });
+  const id = str(form, "id");
+  if (id) await db.campaign.deleteMany({ where: { id, status: "DRAFT" } });
   redirect("/admin/bulten");
 }
 
 export async function sendTestCampaign(_prev: FormState, form: FormData): Promise<FormState> {
   const s = await requireAdmin("newsletter");
   const to = str(form, "to") ?? s.email ?? "";
-  if (!z.string().email().safeParse(to).success) return { ok: false, message: "Geçerli bir deneme adresi yazın." };
+  if (!z.string().email().max(254).safeParse(to).success) return { ok: false, message: "Geçerli bir deneme adresi yazın." };
   const { sendTest } = await import("@/lib/newsletter");
   try {
-    await sendTest(String(form.get("id")), to);
+    await sendTest(String(form.get("id") ?? ""), to);
     return { ok: true, message: `Deneme e-postası ${to} adresine gönderildi.` };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Gönderilemedi." };
+    return { ok: false, message: safeCampaignError(e) };
   }
 }
 
 export async function sendCampaignNow(_prev: FormState, form: FormData): Promise<FormState> {
   await requireAdmin("newsletter");
-  const id = String(form.get("id"));
+  const id = String(form.get("id") ?? "");
   const { sendCampaign } = await import("@/lib/newsletter");
   try {
     const r = await sendCampaign(id);
@@ -743,7 +835,7 @@ export async function sendCampaignNow(_prev: FormState, form: FormData): Promise
       : { ok: true, message: `Bülten ${r.sent} kişiye gönderildi.` };
   } catch (e) {
     revalidatePath(`/admin/bulten/${id}`);
-    return { ok: false, message: e instanceof Error ? e.message : "Gönderilemedi." };
+    return { ok: false, message: safeCampaignError(e) };
   }
 }
 
@@ -826,9 +918,10 @@ export async function updateUser(_prev: UserFormState, form: FormData): Promise<
     const author = await db.author.create({ data: { name: name ?? u.name ?? u.email, slug: await uniqueSlug("author", name ?? u.name ?? u.email) } });
     authorId = author.id;
   }
+  const revokeSession = !active || role !== u.role || authorId !== u.authorId;
   await db.adminUser.update({
     where: { id },
-    data: { role, active, name: name ?? u.name, authorId, ...(!active ? { sessionVersion: { increment: 1 } } : {}) },
+    data: { role, active, name: name ?? u.name, authorId, ...(revokeSession ? { sessionVersion: { increment: 1 } } : {}) },
   });
   revalidatePath("/admin/kullanicilar");
   return { ok: true, message: "Güncellendi." };

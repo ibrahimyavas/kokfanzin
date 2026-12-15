@@ -52,7 +52,7 @@ export async function confirmSubscription(token: string) {
     await tx.subscriber.upsert({
       where: { email: request.email },
       update: { unsubscribedAt: null },
-      create: { email: request.email, source: request.source },
+      create: { email: request.email, source: request.source, token: randomBytes(32).toString("hex") },
     });
     return true;
   });

@@ -121,6 +121,7 @@ export default function CampaignEditor({
           key={`${previewKey}-${c.updatedAt.toString()}`}
           src={`/api/admin/bulten-onizleme?id=${c.id}&v=${previewKey}`}
           title="E-posta önizlemesi"
+          sandbox=""
           className="h-[720px] w-full border border-jet bg-paper"
         />
       </div>

@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { db } from "./db";
+import { getRateLimitSecret } from "./security";
 
 export function requestIp(headers: Headers) {
   const forwarded = process.env.VERCEL ? headers.get("x-vercel-forwarded-for") : headers.get("x-forwarded-for");
@@ -9,7 +10,7 @@ export function requestIp(headers: Headers) {
 }
 
 export async function takeRateLimit(scope: string, key: string, limit: number, windowMs: number) {
-  const hash = createHmac("sha256", process.env.SESSION_SECRET ?? process.env.VISITOR_SALT ?? "local")
+  const hash = createHmac("sha256", getRateLimitSecret())
     .update(`${scope}:${key}`)
     .digest("hex");
   const now = new Date();
