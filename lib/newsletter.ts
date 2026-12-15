@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { db } from "./db";
+import { sanitizeHttpUrl, stripHeaderNewlines } from "./security";
 import { plainTextToHtml } from "./text";
 
 const BATCH = 100; // Resend toplu gönderim sınırı
@@ -14,31 +15,35 @@ export function siteUrl() {
   return (process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3100")).replace(/\/$/, "");
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 type EmailInput = { subject: string; preheader?: string | null; body: string; ctaLabel?: string | null; ctaUrl?: string | null };
 
 /** Bülten e-postası: tablo tabanlı, köşesiz, Kök renkleri. Gövde düz metindir (boş satır = paragraf). */
 export function renderEmail(c: EmailInput, unsubscribeUrl: string) {
-  const base = siteUrl();
+  const base = sanitizeHttpUrl(siteUrl()) ?? "http://localhost:3100";
+  const safeUnsub = sanitizeHttpUrl(unsubscribeUrl) ?? `${base}/abonelik/iptal`;
+  const safeCtaUrl = sanitizeHttpUrl(c.ctaUrl);
+  const safeSubject = stripHeaderNewlines(c.subject, 240);
   const paragraphs = plainTextToHtml(c.body).replace(/<p>/g, '<p style="margin:0 0 16px;font-family:\'Times New Roman\',Times,serif;font-size:18px;line-height:1.6;color:#2b2b2b">');
   const cta =
-    c.ctaLabel && c.ctaUrl
-      ? `<tr><td style="padding:8px 40px 32px"><a href="${esc(c.ctaUrl)}" style="display:inline-block;background:#2b7b84;color:#f3efe3;font-family:Helvetica,Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;padding:14px 24px">${esc(c.ctaLabel)} →</a></td></tr>`
+    c.ctaLabel && safeCtaUrl
+      ? `<tr><td style="padding:8px 40px 32px"><a href="${esc(safeCtaUrl)}" style="display:inline-block;background:#2b7b84;color:#f3efe3;font-family:Helvetica,Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;padding:14px 24px">${esc(c.ctaLabel)} →</a></td></tr>`
       : "";
-  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(c.subject)}</title></head>
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(safeSubject)}</title></head>
 <body style="margin:0;padding:0;background:#e7e2d3">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(c.preheader ?? "")}</span>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#e7e2d3"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#f3efe3;border:1px solid #2b2b2b">
-<tr><td style="background:#2b7b84;padding:0 40px"><a href="${base}" style="display:block;font-family:Helvetica,Arial,sans-serif;font-size:28px;font-weight:bold;color:#e6e5e0;text-decoration:none"><img src="${base}/logo-email.png" width="150" height="100" alt="kök" style="display:block;border:0;color:#e6e5e0"></a></td></tr>
-<tr><td style="padding:36px 40px 8px"><h1 style="margin:0 0 20px;font-family:'Times New Roman',Times,serif;font-size:32px;line-height:1.15;font-weight:normal;color:#2b2b2b">${esc(c.subject)}</h1>${paragraphs}</td></tr>
+<tr><td style="background:#2b7b84;padding:0 40px"><a href="${esc(base)}" style="display:block;font-family:Helvetica,Arial,sans-serif;font-size:28px;font-weight:bold;color:#e6e5e0;text-decoration:none"><img src="${esc(base)}/logo-email.png" width="150" height="100" alt="kök" style="display:block;border:0;color:#e6e5e0"></a></td></tr>
+<tr><td style="padding:36px 40px 8px"><h1 style="margin:0 0 20px;font-family:'Times New Roman',Times,serif;font-size:32px;line-height:1.15;font-weight:normal;color:#2b2b2b">${esc(safeSubject)}</h1>${paragraphs}</td></tr>
 ${cta}
 <tr><td style="border-top:1px solid #2b2b2b;padding:18px 40px;font-family:Helvetica,Arial,sans-serif;font-size:11px;line-height:1.6;color:#6b6b6b">
 Bu e-postayı Kök Fanzin'in yeni sayı haberlerine abone olduğun için aldın.<br>
-<a href="${unsubscribeUrl}" style="color:#2b7b84">Abonelikten çık</a> · <a href="${base}" style="color:#2b7b84">kok-fanzin</a>
+<a href="${esc(safeUnsub)}" style="color:#2b7b84">Abonelikten çık</a> · <a href="${esc(base)}" style="color:#2b7b84">kok-fanzin</a>
 </td></tr></table></td></tr></table></body></html>`;
-  const text = `${c.subject}\n\n${c.body}\n\n${c.ctaLabel && c.ctaUrl ? `${c.ctaLabel}: ${c.ctaUrl}\n\n` : ""}Abonelikten çık: ${unsubscribeUrl}`;
+  const text = `${safeSubject}\n\n${c.body}\n\n${c.ctaLabel && safeCtaUrl ? `${c.ctaLabel}: ${safeCtaUrl}\n\n` : ""}Abonelikten çık: ${safeUnsub}`;
   return { html, text };
 }
 
@@ -48,7 +53,8 @@ export async function sendTest(campaignId: string, to: string) {
   if (!cfg.ready) throw new Error(`Eksik ayar: ${cfg.missing.join(", ")}`);
   const c = await db.campaign.findUniqueOrThrow({ where: { id: campaignId } });
   const { html, text } = renderEmail(c, `${siteUrl()}/abonelik/iptal`);
-  const { error } = await new Resend(cfg.key).emails.send({ from: cfg.from!, to, subject: `[Deneme] ${c.subject}`, html, text });
+  const safeSubject = stripHeaderNewlines(c.subject, 240);
+  const { error } = await new Resend(cfg.key).emails.send({ from: cfg.from!, to, subject: `[Deneme] ${safeSubject}`, html, text });
   if (error) throw new Error(error.message);
 }
 
@@ -95,7 +101,7 @@ async function deliver(campaignId: string, key: string, from: string) {
       return {
         from,
         to: s.email,
-        subject: c.subject,
+        subject: stripHeaderNewlines(c.subject, 240),
         html,
         text,
         headers: { "List-Unsubscribe": `<${unsub}>` },

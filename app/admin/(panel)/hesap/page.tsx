@@ -1,13 +1,17 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useActionState } from "react";
-import { changePassword, type FormState } from "@/app/admin/actions";
+import { Suspense, useActionState, useEffect } from "react";
+import { changePassword, type AuthFormState } from "@/app/admin/actions";
 import { Field, FormMessage, inputCls, SubmitButton } from "@/components/admin/ui";
 
 function AccountForm() {
   const first = useSearchParams().get("ilk") === "1";
-  const [state, action] = useActionState<FormState, FormData>(changePassword, null);
+  const [state, action] = useActionState<AuthFormState, FormData>(changePassword, null);
+  const destination = state?.destination;
+  useEffect(() => {
+    if (destination) window.location.replace(destination);
+  }, [destination]);
   return (
     <div className="max-w-md">
       <h1 className="mb-6 font-text text-4xl">{first ? "Kendi şifreni belirle" : "Şifre değiştir"}</h1>

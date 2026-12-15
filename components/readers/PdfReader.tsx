@@ -31,7 +31,7 @@ export default function PdfReader({ url, title }: { url: string; title: string }
       try {
         const pdfjs = (await import(/* webpackIgnore: true */ PDFJS_URL)) as typeof import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-        const d = await pdfjs.getDocument({ url }).promise;
+        const d = await pdfjs.getDocument({ url, isEvalSupported: false }).promise;
         if (!cancelled) setDoc(d);
       } catch {
         if (!cancelled) setError(true);

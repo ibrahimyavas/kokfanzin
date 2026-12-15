@@ -3,8 +3,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "./db";
+import { getSessionSecret } from "./security";
 
-export type AdminSession = { adminId?: string; email?: string };
+export type AdminSession = { adminId?: string; sessionVersion?: number };
 export type Role = "ADMIN" | "EDITOR" | "AUTHOR";
 
 export const ROLE_TR: Record<Role, string> = { ADMIN: "Admin", EDITOR: "Editör", AUTHOR: "Yazar" };
@@ -34,34 +35,46 @@ export const can = (role: Role, perm: Perm) => (PERMS[perm] as readonly Role[]).
 /** Hesapların açılabileceği alan adı (ör. editor@kokfanzin.com) */
 export const ACCOUNT_DOMAIN = (process.env.ACCOUNT_EMAIL_DOMAIN || "kokfanzin.com").toLowerCase();
 
-export const sessionOptions: SessionOptions = {
-  password: process.env.SESSION_SECRET ?? "",
-  cookieName: "kok_admin",
-  cookieOptions: {
-    secure: process.env.NODE_ENV === "production",
-    httpOnly: true,
-    sameSite: "lax",
-    maxAge: 60 * 60 * 24 * 7,
-  },
-};
+const SESSION_COOKIE_NAME = "kok_admin";
 
-export async function getSession() {
-  return getIronSession<AdminSession>(await cookies(), sessionOptions);
+function getSessionOptions(): SessionOptions {
+  return {
+    password: getSessionSecret(),
+    cookieName: SESSION_COOKIE_NAME,
+    cookieOptions: {
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 7,
+    },
+  };
 }
 
-/** Oturumdaki kullanıcıyı veritabanından okur; pasifleştirilmiş hesaplar oturum açık olsa da girer. */
+export async function getSession() {
+  return getIronSession<AdminSession>(await cookies(), getSessionOptions());
+}
+
+/** Etkin hesabı ve oturum sürümünü her istekte doğrular. */
 export const currentUser = cache(async () => {
+  if (!(await cookies()).has(SESSION_COOKIE_NAME)) return null;
   const s = await getSession();
-  if (!s.adminId) return null;
+  if (!s.adminId || s.sessionVersion === undefined) return null;
   const u = await db.adminUser.findUnique({
     where: { id: s.adminId },
-    select: { id: true, email: true, name: true, role: true, active: true, authorId: true, mustChangePassword: true },
+    select: { id: true, email: true, name: true, role: true, active: true, authorId: true, mustChangePassword: true, sessionVersion: true },
   });
-  if (!u || !u.active) return null;
+  if (!u?.active || u.sessionVersion !== s.sessionVersion) return null;
   return { ...u, adminId: u.id };
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+
+export async function apiAdmin(perm?: Perm) {
+  const user = await currentUser();
+  if (!user) return { status: 401 } as const;
+  if (user.mustChangePassword || (perm && !can(user.role, perm))) return { status: 403 } as const;
+  return { user } as const;
+}
 
 /**
  * Panel sayfaları ve sunucu işlemleri için giriş + yetki denetimi.

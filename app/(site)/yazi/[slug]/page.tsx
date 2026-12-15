@@ -8,14 +8,18 @@ import PhotoReader from "@/components/readers/PhotoReader";
 import ViewTracker from "@/components/ViewTracker";
 import { db } from "@/lib/db";
 import { articleCardInclude, publishedArticleWhere } from "@/lib/queries";
+import { safeDecodeURIComponent } from "@/lib/security";
 import { formatDate } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ slug: string }>;
 
-const load = (slug: string, published = publishedArticleWhere()) =>
-  db.article.findFirst({ where: { slug: decodeURIComponent(slug), ...published }, include: articleCardInclude });
+const load = (slug: string, published = publishedArticleWhere()) => {
+  const decoded = safeDecodeURIComponent(slug);
+  if (!decoded || decoded.length > 200) return Promise.resolve(null);
+  return db.article.findFirst({ where: { slug: decoded, ...published }, include: articleCardInclude });
+};
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const a = await load((await params).slug);

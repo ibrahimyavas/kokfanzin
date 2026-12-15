@@ -43,6 +43,22 @@ export function FormMessage({ state }: { state: FormState }) {
 }
 
 export async function uploadFile(file: File, kind: "image" | "pdf"): Promise<string> {
+  if (kind === "pdf") {
+    if (file.size > 60 * 1024 * 1024) throw new Error("PDF en fazla 60 MB olabilir.");
+    const response = await fetch("/api/admin/pdf-upload", { method: "POST" });
+    const upload = await response.json() as { local?: boolean; clientToken?: string; pathname?: string; url?: string; error?: string };
+    if (!response.ok) throw new Error(upload.error ?? "PDF yükleme başarısız.");
+    if (!upload.local) {
+      if (!upload.clientToken || !upload.pathname || !upload.url) throw new Error("PDF yükleme başlatılamadı.");
+      const { put } = await import("@vercel/blob/client");
+      await put(upload.pathname, file, {
+        access: "private", token: upload.clientToken, contentType: "application/pdf", multipart: file.size > 5 * 1024 * 1024,
+      });
+      const check = await fetch(upload.url, { method: "HEAD" });
+      if (!check.ok) throw new Error("Geçerli bir PDF yükleyin.");
+      return upload.url;
+    }
+  }
   const fd = new FormData();
   fd.append("file", file);
   fd.append("kind", kind);

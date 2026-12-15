@@ -34,22 +34,35 @@ export type ArchiveFilters = {
 };
 
 export const PAGE_SIZE = 12;
+const MAX_SEARCH_LENGTH = 200;
+const MAX_SEARCH_TERMS = 8;
+const MAX_PAGE = 500;
+
+function parseYearMonth(value: string | undefined): { year: number; month: number } | null {
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return null;
+  const [year, month] = value.split("-").map(Number);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
+  return { year, month };
+}
 
 export async function searchArchive(f: ArchiveFilters, now = new Date()) {
   const and: Prisma.ArticleWhereInput[] = [];
 
   if (f.q?.trim()) {
-    for (const term of fold(f.q).split(" ").filter(Boolean)) and.push({ searchText: { contains: term } });
+    const terms = fold(f.q.slice(0, MAX_SEARCH_LENGTH)).split(" ").filter(Boolean).slice(0, MAX_SEARCH_TERMS);
+    for (const term of terms) and.push({ searchText: { contains: term } });
   }
-  if (f.yazar) and.push({ authors: { some: { author: { slug: f.yazar } } } });
-  if (f.sayi && /^\d+$/.test(f.sayi)) and.push({ issue: { number: Number(f.sayi) } });
+  if (f.yazar && f.yazar.length <= 120) and.push({ authors: { some: { author: { slug: f.yazar } } } });
+  if (f.sayi && /^\d{1,10}$/.test(f.sayi)) {
+    const num = Number(f.sayi);
+    if (Number.isInteger(num) && num >= 0 && num <= 2147483647) and.push({ issue: { number: num } });
+  }
   if (f.bicim && ["TEXT", "PHOTO", "PDF"].includes(f.bicim)) and.push({ format: f.bicim as "TEXT" | "PHOTO" | "PDF" });
   const range: Prisma.DateTimeNullableFilter = {};
-  if (f.from && /^\d{4}-\d{2}$/.test(f.from)) range.gte = new Date(`${f.from}-01T00:00:00`);
-  if (f.to && /^\d{4}-\d{2}$/.test(f.to)) {
-    const [y, m] = f.to.split("-").map(Number);
-    range.lt = new Date(y, m, 1);
-  }
+  const from = parseYearMonth(f.from);
+  if (from) range.gte = new Date(Date.UTC(from.year, from.month - 1, 1));
+  const to = parseYearMonth(f.to);
+  if (to) range.lt = new Date(Date.UTC(to.year, to.month, 1));
   if (range.gte || range.lt) and.push({ publishedAt: range });
   const where: Prisma.ArticleWhereInput = { AND: [publishedArticleWhere(now), ...and] };
 
@@ -59,12 +72,13 @@ export async function searchArchive(f: ArchiveFilters, now = new Date()) {
     : f.sirala === "baslik" ? [{ title: "asc" }]
     : [{ publishedAt: "desc" }];
 
-  const page = Math.max(1, f.sayfa ?? 1);
+  const rawPage = Number.isFinite(f.sayfa) ? Math.trunc(f.sayfa ?? 1) : 1;
+  const page = Math.min(MAX_PAGE, Math.max(1, rawPage));
   const [total, items] = await Promise.all([
     db.article.count({ where }),
     db.article.findMany({ where, orderBy, include: articleCardInclude, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
   ]);
-  return { total, items, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  return { total, items, page, pages: Math.min(MAX_PAGE, Math.max(1, Math.ceil(total / PAGE_SIZE))) };
 }
 
 export async function archiveFacets(now = new Date()) {
