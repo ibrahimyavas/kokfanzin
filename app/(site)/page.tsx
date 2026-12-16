@@ -95,9 +95,9 @@ export default async function Home() {
           <ol className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-5">
             {popular.map((a, i) => (
               <li key={a.id} className="flex gap-3 border-b border-jet py-4 lg:flex-col lg:border-b-0 lg:border-t lg:pt-4">
-                <span className="font-text text-4xl leading-none text-kok">{i + 1}</span>
+                <span className="font-text text-4xl font-medium leading-none tracking-[-0.02em] text-kok">{i + 1}</span>
                 <div>
-                  <Link href={`/yazi/${a.slug}`} className="font-text text-xl leading-tight hover:text-kok">
+                  <Link href={`/yazi/${a.slug}`} className="font-text text-[19px] font-medium leading-snug tracking-[-0.015em] hover:text-kok">
                     {a.title}
                   </Link>
                   <p className="mt-1 font-ui text-[11px] font-bold uppercase tracking-[0.1em] text-jet/60">

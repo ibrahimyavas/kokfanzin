@@ -67,8 +67,8 @@ export default async function ArticlePage({ params }: { params: Params }) {
             {a.format === "TEXT" ? `${a.readingMinutes} dk okuma` : FORMAT_LABEL[a.format]}
           </span>
         </div>
-        <h1 className="mt-4 font-text text-5xl leading-[1.05] sm:text-6xl">{a.title}</h1>
-        {a.excerpt ? <p className="mt-5 font-text text-2xl italic leading-snug text-jet/70">{a.excerpt}</p> : null}
+        <h1 className="mt-4 font-text text-5xl font-medium leading-[1.06] tracking-[-0.025em] sm:text-6xl">{a.title}</h1>
+        {a.excerpt ? <p className="mt-5 font-text text-xl leading-snug text-jet/70">{a.excerpt}</p> : null}
         <p className="mt-6 border-y border-jet py-3 font-ui text-sm font-bold uppercase tracking-[0.1em]">
           <AuthorNames authors={a.authors} />
           {a.authors.some((x) => x.author.guest) ? (

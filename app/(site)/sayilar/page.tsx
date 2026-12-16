@@ -23,7 +23,7 @@ export default async function IssuesPage() {
   return (
     <div className="pt-10">
       <ViewTracker />
-      <h1 className="font-text text-6xl leading-none">Sayılar</h1>
+      <h1 className="font-text text-6xl font-medium leading-[1.04] tracking-[-0.025em]">Sayılar</h1>
       <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
         {issues.map((i) => (
           <Link key={i.id} href={`/sayilar/${i.number}`} className="group block border border-jet hover:shadow-[3px_3px_0_0_var(--color-kok)]">
@@ -34,7 +34,7 @@ export default async function IssuesPage() {
               ) : (
                 <div className="relative h-full">
                   <KilimArt seed={i.id} />
-                  <span className="absolute bottom-4 left-5 bg-jet px-3 py-1 font-text text-6xl leading-none text-ivory">{i.number}</span>
+                  <span className="absolute bottom-4 left-5 bg-jet px-3 py-1 font-text text-6xl font-medium leading-none tracking-[-0.03em] text-ivory">{i.number}</span>
                 </div>
               )}
             </div>
@@ -42,7 +42,7 @@ export default async function IssuesPage() {
               <p className="font-ui text-[11px] font-bold uppercase tracking-[0.12em] text-kok">
                 Sayı {i.number} · {formatDate(i.publishedAt)}
               </p>
-              <h2 className="mt-1 font-text text-3xl leading-tight group-hover:text-kok">{i.title}</h2>
+              <h2 className="mt-1 font-text text-3xl font-medium leading-tight tracking-[-0.02em] group-hover:text-kok">{i.title}</h2>
               <p className="mt-2 font-ui text-xs uppercase tracking-[0.1em] text-jet/60">
                 {i._count.articles} yazı
               </p>

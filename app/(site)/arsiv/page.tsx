@@ -41,8 +41,8 @@ export default async function ArchivePage({ searchParams }: { searchParams: SP }
   return (
     <div className="pt-10">
       <ViewTracker />
-      <h1 className="font-text text-6xl leading-none">Arşiv</h1>
-      <p className="mt-3 font-text text-xl text-jet/70">Kök&apos;te yayımlanan her şey: başlığa, yazara, sayıya, biçime ve tarihe göre süz.</p>
+      <h1 className="font-text text-6xl font-medium leading-[1.04] tracking-[-0.025em]">Arşiv</h1>
+      <p className="mt-3 font-text text-lg text-jet/70">Kök&apos;te yayımlanan her şey: başlığa, yazara, sayıya, biçime ve tarihe göre süz.</p>
 
       <div className="mt-8">
         <Suspense>

@@ -51,7 +51,7 @@ export default async function IssuePage({ params }: { params: Params }) {
           ) : (
             <div className="relative h-full">
                   <KilimArt seed={issue.id} />
-                  <span className="absolute bottom-4 left-5 bg-jet px-3 py-1 font-text text-6xl leading-none text-ivory">{issue.number}</span>
+                  <span className="absolute bottom-4 left-5 bg-jet px-3 py-1 font-text text-6xl font-medium leading-none tracking-[-0.03em] text-ivory">{issue.number}</span>
                 </div>
           )}
         </div>
@@ -59,8 +59,8 @@ export default async function IssuePage({ params }: { params: Params }) {
           <p className="font-ui text-xs font-bold uppercase tracking-[0.2em] text-kok">
             Sayı {issue.number} · {formatDate(issue.publishedAt)}
           </p>
-          <h1 className="mt-3 font-text text-6xl leading-none">{issue.title}</h1>
-          {issue.description ? <p className="mt-5 max-w-2xl font-text text-xl text-jet/75">{issue.description}</p> : null}
+          <h1 className="mt-3 font-text text-6xl font-medium leading-[1.04] tracking-[-0.025em]">{issue.title}</h1>
+          {issue.description ? <p className="mt-5 max-w-2xl font-text text-lg leading-relaxed text-jet/75">{issue.description}</p> : null}
 
           {articles.length ? (
             <>
@@ -71,7 +71,7 @@ export default async function IssuePage({ params }: { params: Params }) {
                 <li key={a.id} id={a.id === firstPdfId ? "pdf" : undefined} className="grid scroll-mt-24 grid-cols-[2.5rem_1fr] gap-3 border-b border-jet py-4">
                   <span className="font-ui text-sm font-bold tabular-nums text-kok">{String(i + 1).padStart(2, "0")}</span>
                   <div>
-                    <Link href={`/yazi/${a.slug}`} className="font-text text-2xl leading-tight hover:text-kok">
+                    <Link href={`/yazi/${a.slug}`} className="font-text text-2xl font-medium leading-tight tracking-[-0.015em] hover:text-kok">
                       {a.title}
                     </Link>{" "}
                     <FormatBadge format={a.format} />
