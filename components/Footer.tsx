@@ -27,11 +27,11 @@ export default function Footer() {
           <div>
             <h2
               id="kok-submission-title"
-              className="font-text text-[clamp(32px,4.4vw,44px)] leading-[1.1] text-ivory [text-wrap:balance]"
+              className="font-text text-[clamp(32px,4.4vw,44px)] font-medium leading-[1.1] tracking-[-0.02em] text-ivory [text-wrap:balance]"
             >
               Metnini gönder.
             </h2>
-            <p className="mt-4 max-w-[34ch] font-text text-[19px] leading-relaxed text-ivory/80">
+            <p className="mt-4 max-w-[34ch] font-text text-[17px] leading-relaxed text-ivory/80">
               Şiir, deneme, öykü, eleştiri… Kök okurlarının metinlerine açık. Gönderdiğin metin editörlerimize ulaşır;
               uygun bulunanlar sonraki sayılarda yayımlanır.
             </p>
@@ -48,7 +48,7 @@ export default function Footer() {
             >
               <Logo className="h-auto w-[68px]" />
             </Link>
-            <p className="m-0 font-text text-lg leading-snug text-ivory/80">Türk’ü konu edinen fanzin</p>
+            <p className="m-0 font-text text-base leading-snug tracking-[-0.01em] text-ivory/80">Türk’ü konu edinen fanzin</p>
           </div>
 
           <nav aria-labelledby="kok-nav-yayin">
@@ -120,10 +120,10 @@ export default function Footer() {
           className="flex flex-wrap items-center justify-between gap-x-7 gap-y-4 border-t border-ivory/20 pt-6 pb-7"
         >
           <div>
-            <h2 id="kok-contact-title" className="font-text text-[28px] leading-[1.15] text-ivory">
+            <h2 id="kok-contact-title" className="font-text text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ivory">
               Bize Ulaşın
             </h2>
-            <p className="mt-2 font-text text-base leading-normal text-ivory/80">
+            <p className="mt-2 font-text text-[15px] leading-relaxed text-ivory/80">
               Sorularınızı ve önerilerinizi Instagram üzerinden bizlere iletebilirsiniz.
             </p>
           </div>

@@ -47,7 +47,7 @@ function ImageHero({ label, title, text, image, seed, primary, secondary }: Hero
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-14 sm:pb-20">
         <p className="font-ui text-xs font-bold uppercase tracking-[0.2em] text-kok-light">{label}</p>
-        <h1 className="mt-4 max-w-3xl font-text text-5xl leading-[0.98] tracking-[-0.01em] [text-wrap:balance] sm:text-7xl lg:text-[5.5rem]">
+        <h1 className="mt-4 max-w-3xl font-text text-5xl font-medium leading-[1.04] tracking-[-0.025em] [text-wrap:balance] sm:text-7xl lg:text-[5.5rem]">
           {title}
         </h1>
         {text ? <p className="mt-5 max-w-xl font-ui text-base text-ivory/85 line-clamp-2 sm:text-lg">{text}</p> : null}

@@ -125,7 +125,7 @@ export default function ArticleCarousel({ items }: { items: CarouselItem[] }) {
                         {it.badge}
                       </p>
                     ) : null}
-                    <h3 className="slice-in max-w-xl font-text text-3xl leading-[1.05] sm:text-4xl" style={{ animationDelay: "180ms" }}>
+                    <h3 className="slice-in max-w-xl font-text text-3xl font-medium leading-[1.08] tracking-[-0.02em] sm:text-4xl" style={{ animationDelay: "180ms" }}>
                       <Link href={`/yazi/${it.slug}`} className="hover:text-kok-light">
                         {it.title}
                       </Link>

@@ -33,8 +33,8 @@ export default async function AuthorPage({ params }: { params: Params }) {
         ) : null}
         <div>
           <p className="font-ui text-xs font-bold uppercase tracking-[0.2em] text-kok">{author.guest ? "Misafir yazar" : "Yazar"} · {articles.length} yazı</p>
-          <h1 className="mt-2 font-text text-6xl leading-none">{author.name}</h1>
-          {author.bio ? <p className="mt-4 max-w-2xl font-text text-xl text-jet/75">{author.bio}</p> : null}
+          <h1 className="mt-2 font-text text-6xl font-medium leading-[1.04] tracking-[-0.025em]">{author.name}</h1>
+          {author.bio ? <p className="mt-4 max-w-2xl font-text text-lg leading-relaxed text-jet/75">{author.bio}</p> : null}
         </div>
       </div>
       <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

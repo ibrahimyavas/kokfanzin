@@ -61,12 +61,12 @@ export default function ArticleCard({ a, showViews = false, size = "md" }: { a: 
           <time>{formatDate(a.publishedAt)}</time>
           {showViews ? <span>{a._count.views} okunma</span> : null}
         </div>
-        <h3 className={`font-text leading-tight ${size === "lg" ? "text-3xl" : "text-2xl"}`}>
+        <h3 className={`font-text font-medium leading-[1.15] tracking-[-0.015em] ${size === "lg" ? "text-3xl" : "text-2xl"}`}>
           <Link href={`/yazi/${a.slug}`} className="hover:text-kok">
             {a.title}
           </Link>
         </h3>
-        {a.excerpt ? <p className="mt-2 line-clamp-3 font-text text-lg text-jet/75">{a.excerpt}</p> : null}
+        {a.excerpt ? <p className="mt-2 line-clamp-3 font-text text-base leading-relaxed text-jet/75">{a.excerpt}</p> : null}
         <p className="mt-auto pt-4 font-ui text-xs font-bold uppercase tracking-[0.1em]">
           <AuthorNames authors={a.authors} />
         </p>

@@ -17,12 +17,12 @@ export default async function AuthorsPage() {
   return (
     <div className="pt-10">
       <ViewTracker />
-      <h1 className="font-text text-6xl leading-none">Yazarlar</h1>
+      <h1 className="font-text text-6xl font-medium leading-[1.04] tracking-[-0.025em]">Yazarlar</h1>
       <ul className="mt-10 grid border-l border-t border-jet sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((a) => (
           <li key={a.id} className="border-b border-r border-jet">
             <Link href={`/yazarlar/${a.slug}`} className="flex h-full items-center justify-between gap-4 p-5 hover:bg-kok hover:text-ivory">
-              <span className="font-text text-2xl">{a.name}</span>
+              <span className="font-text text-2xl font-medium tracking-[-0.015em]">{a.name}</span>
               <span className="font-ui text-xs font-bold uppercase tracking-[0.1em]">{a._count.articles} yazı</span>
             </Link>
           </li>
